@@ -8,6 +8,7 @@ import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
 
 import '../result/game_over_screen.dart';
+import '../result/result_screen.dart';
 
 class QuizScreen extends ConsumerStatefulWidget {
   const QuizScreen({super.key});
@@ -188,13 +189,27 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           const SizedBox(height: 10),
           Text("Nilai: ${score.toStringAsFixed(0)}%"),
           Text("Benar: $correctCount / ${questions.length}"),
+          const SizedBox(height: 12),
+          const Text(
+            "Output: Sertifikat digital\nSiswa Tangguh Bencana",
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 20),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              Navigator.pop(context);
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ResultScreen(
+                    score: score,
+                    correctCount: correctCount,
+                    totalQuestions: questions.length,
+                  ),
+                ),
+              );
             },
-            child: const Text("Kembali"),
+            child: const Text("Lihat Sertifikat"),
           )
         ],
       ),
