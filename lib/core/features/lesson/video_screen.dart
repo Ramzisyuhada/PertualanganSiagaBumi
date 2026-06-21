@@ -17,7 +17,7 @@ class _VideoScreenState extends State<VideoScreen> {
     super.initState();
 
     _controller = VideoPlayerController.asset(
-      "assets/video/edukasi.mp4",
+      "assets/video/video.mp4",
     )
       ..initialize().then((_) {
         setState(() {});

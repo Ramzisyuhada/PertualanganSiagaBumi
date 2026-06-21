@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
 
 import '../result/game_over_screen.dart';
 
@@ -38,7 +39,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         "Main HP",
         "Tidur"
       ],
-      "answer": 1
+      "answer": 1,
+      "audio": "assets/sounds/narasi/quiz_gempa.mp3"
     },
     {
       "question": "Saat banjir?",
@@ -48,7 +50,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         "Tidur",
         "Berenang deras"
       ],
-      "answer": 1
+      "answer": 1,
+      "audio": "assets/sounds/narasi/quiz_banjir.mp3"
     },
     {
       "question": "Jika longsor?",
@@ -58,7 +61,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         "Foto",
         "Diam"
       ],
-      "answer": 1
+      "answer": 1,
+      "audio": "assets/sounds/narasi/quiz_longsor.mp3"
     },
   ];
 
@@ -184,7 +188,16 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text("🎉 LULUS!", style: TextStyle(fontSize: 22)),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text("🎉 LULUS!", style: TextStyle(fontSize: 22)),
+              AudioNarrationButton(
+                assetPath: 'assets/sounds/narasi/quiz_passed.mp3',
+                tooltip: 'Dengarkan hasil',
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
           Text("Nilai: ${score.toStringAsFixed(0)}%"),
           Text("Benar: $correctCount / ${questions.length}"),
@@ -209,7 +222,16 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text("❌ Belum Lulus"),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text("❌ Belum Lulus"),
+              AudioNarrationButton(
+                assetPath: 'assets/sounds/narasi/quiz_retry.mp3',
+                tooltip: 'Dengarkan pesan semangat',
+              ),
+            ],
+          ),
           Text("Nilai: ${score.toStringAsFixed(0)}%"),
           Text("Benar: $correctCount / ${questions.length}"),
           const SizedBox(height: 20),
@@ -286,10 +308,20 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       BoxShadow(color: Colors.black12, blurRadius: 10)
                     ],
                   ),
-                  child: Text(
-                    question["question"],
-                    style: const TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.bold),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          question["question"],
+                          style: const TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      AudioNarrationButton(
+                        assetPath: question["audio"] as String,
+                        tooltip: 'Dengarkan soal dan pilihan jawaban',
+                      ),
+                    ],
                   ),
                 ),
               ),

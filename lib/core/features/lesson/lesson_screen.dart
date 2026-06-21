@@ -10,6 +10,7 @@ import 'drag_drop_screen.dart';
 import 'ppt_screen.dart';
 import 'video_screen.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
 
 /// 🔥 DATA DI LUAR (ANTI REBUILD)
 final List<Map<String, dynamic>> lessons = [
@@ -144,7 +145,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                           await playSound("click.mp3");
 
                           if (opened) {
-                            _showDetail(context, item);
+                            _showDetail(context, item, index);
                             return;
                           }
 
@@ -170,7 +171,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                               animatingCard = null;
                             });
 
-                            _showDetail(context, item);
+                            _showDetail(context, item, index);
                           });
                         },
                       ),
@@ -258,7 +259,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
   }
 
   /// DETAIL
-  void _showDetail(BuildContext context, Map item) {
+  void _showDetail(BuildContext context, Map item, int index) {
     showModalBottomSheet(
       context: context,
       shape: RoundedRectangleBorder(
@@ -272,12 +273,22 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
               crossAxisAlignment:
                   CrossAxisAlignment.start,
               children: [
-                Text(
-                  item["title"],
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item["title"],
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    AudioNarrationButton(
+                      assetPath: 'assets/sounds/narasi/lesson_${index + 1}.mp3',
+                      tooltip: 'Dengarkan materi',
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Text(

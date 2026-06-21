@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:just_audio/just_audio.dart';
 
 import 'package:petualangansiagabumi/core/utils/providers.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
 
 import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
 
 class StoryScreen extends ConsumerStatefulWidget {
   const StoryScreen({super.key});
@@ -15,6 +17,7 @@ class StoryScreen extends ConsumerStatefulWidget {
 }
 
 class _StoryScreenState extends ConsumerState<StoryScreen> {
+  final AudioPlayer _feedbackPlayer = AudioPlayer();
   String currentId = "start";
 
   bool isAnswered = false;
@@ -27,6 +30,25 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
   int step = 0;
   final int totalStep = 5;
 
+  @override
+  void dispose() {
+    _feedbackPlayer.dispose();
+    super.dispose();
+  }
+
+  Future<void> _playFeedback(bool isCorrect) async {
+    try {
+      await _feedbackPlayer.stop();
+      await _feedbackPlayer.setAsset(
+        isCorrect ? 'assets/sounds/correct.mp3' : 'assets/sounds/wrong.mp3',
+      );
+      await _feedbackPlayer.seek(Duration.zero);
+      await _feedbackPlayer.play();
+    } catch (error) {
+      debugPrint('Audio feedback gagal diputar: $error');
+    }
+  }
+
   void chooseOption(String text, String nextId, bool isCorrect) {
     if (isAnswered) return;
 
@@ -37,10 +59,12 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
     });
 
     if (isCorrect) {
+      _playFeedback(true);
       ref.read(gameProvider.notifier).correctAnswer();
       showXp = true;
       xp = 20;
     } else {
+      _playFeedback(false);
       ref.read(gameProvider.notifier).wrongAnswer();
     }
 
@@ -126,16 +150,26 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
                       )
                     ],
                   ),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
-                    child: Text(
-                      node.scenario,
-                      key: ValueKey(node.scenario),
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 300),
+                          child: Text(
+                            node.scenario,
+                            key: ValueKey(node.scenario),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      AudioNarrationButton(
+                        assetPath: 'assets/sounds/narasi/story_$currentId.mp3',
+                        tooltip: 'Dengarkan skenario',
+                      ),
+                    ],
                   ),
                 ),
               ),

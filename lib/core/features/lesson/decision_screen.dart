@@ -5,6 +5,7 @@ import 'package:petualangansiagabumi/core/features/quiz/quiz_screen.dart';
 
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
 import 'package:petualangansiagabumi/data/models/DecisionQuestion.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
 
 class DecisionScreen extends ConsumerStatefulWidget {
   const DecisionScreen({super.key});
@@ -155,12 +156,23 @@ class _DecisionScreenState extends ConsumerState<DecisionScreen>
                     BoxShadow(color: Colors.black12, blurRadius: 10)
                   ],
                 ),
-                child: Text(
-                  question.question,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        question.question,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    AudioNarrationButton(
+                      assetPath:
+                          'assets/sounds/narasi/decision_$currentQuestionNumber.mp3',
+                      tooltip: 'Dengarkan skenario dan pilihan',
+                    ),
+                  ],
                 ),
               ),
             ),

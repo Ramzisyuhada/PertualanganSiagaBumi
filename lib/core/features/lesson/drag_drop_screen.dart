@@ -8,6 +8,7 @@ import 'package:petualangansiagabumi/core/utils/game_provider.dart';
 
 import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
 
 import 'matching_screen.dart';
 import '../result/game_over_screen.dart';
@@ -216,11 +217,20 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
               /// QUESTION
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(
-                  question.question,
-                  style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        question.question,
+                        style: const TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    AudioNarrationButton(
+                      assetPath: 'assets/sounds/narasi/drag_instruction.mp3',
+                      tooltip: 'Dengarkan instruksi',
+                    ),
+                  ],
                 ),
               ),
 

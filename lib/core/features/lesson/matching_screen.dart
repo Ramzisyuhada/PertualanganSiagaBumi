@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:petualangansiagabumi/core/features/lesson/decision_screen.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
 
 import 'package:petualangansiagabumi/core/utils/providers.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
@@ -208,12 +209,21 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen> {
 
                 const SizedBox(height: 10),
 
-                const Text(
-                  "Cocokkan bencana dengan dampaknya",
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    Text(
+                      "Cocokkan bencana dengan dampaknya",
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    AudioNarrationButton(
+                      assetPath: 'assets/sounds/narasi/matching_instruction.mp3',
+                      tooltip: 'Dengarkan instruksi',
+                    ),
+                  ],
                 ),
 
                 const SizedBox(height: 20),

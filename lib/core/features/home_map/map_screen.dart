@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:petualangansiagabumi/core/features/lesson/about_screen.dart';
 import 'package:petualangansiagabumi/core/features/lesson/decision_screen.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/level_bubble.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/map_path_painter.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
 
@@ -140,16 +141,25 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   _badge("⭐ ${game.xp}", Colors.orange),
                   _badge("🏆 Lv ${game.level}", Colors.green),
 
-                  IconButton(
-                    icon: const Icon(Icons.info_outline),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const AboutScreen(),
-                        ),
-                      );
-                    },
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AudioNarrationButton(
+                        assetPath: 'assets/sounds/narasi/map_welcome.mp3',
+                        tooltip: 'Dengarkan petunjuk peta',
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.info_outline),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AboutScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ],
               ),

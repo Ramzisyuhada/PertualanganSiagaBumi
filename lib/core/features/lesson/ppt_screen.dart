@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_pdfview/flutter_pdfview.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
 
 class PPTScreen extends StatefulWidget {
   const PPTScreen({super.key});
@@ -25,7 +26,7 @@ class _PPTScreenState extends State<PPTScreen> {
 
   /// 🔥 LOAD PDF DARI ASSETS KE FILE
   Future<void> loadPdf() async {
-    final bytes = await rootBundle.load('assets/ppt/materi.pdf');
+    final bytes = await rootBundle.load('assets/ppt/ppt.pdf');
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/materi.pdf');
 
@@ -45,6 +46,12 @@ class _PPTScreenState extends State<PPTScreen> {
         title: const Text("Materi PPT"),
         backgroundColor: Colors.deepPurple,
         centerTitle: true,
+        actions: const [
+          AudioNarrationButton(
+            assetPath: 'assets/sounds/narasi/ppt_intro.mp3',
+            tooltip: 'Dengarkan pengantar materi',
+          ),
+        ],
       ),
 
       body: localPath == null

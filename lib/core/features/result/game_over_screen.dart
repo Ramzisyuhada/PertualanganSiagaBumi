@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
 import '../home_map/map_screen.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
 
 class GameOverScreen extends ConsumerWidget {
   const GameOverScreen({super.key});
@@ -12,6 +13,15 @@ class GameOverScreen extends ConsumerWidget {
     final game = ref.watch(gameProvider);
 
     return Scaffold(
+      appBar: AppBar(
+        backgroundColor: const Color(0xFFFFE0E0),
+        actions: const [
+          AudioNarrationButton(
+            assetPath: 'assets/sounds/narasi/game_over.mp3',
+            tooltip: 'Dengarkan pesan semangat',
+          ),
+        ],
+      ),
       body: Container(
         width: double.infinity,
         decoration: const BoxDecoration(
