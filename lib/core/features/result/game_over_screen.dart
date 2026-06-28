@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
+import 'package:petualangansiagabumi/core/utils/providers.dart';
 import '../home_map/map_screen.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
 
@@ -17,8 +18,9 @@ class GameOverScreen extends ConsumerWidget {
         backgroundColor: const Color(0xFFFFE0E0),
         actions: const [
           AudioNarrationButton(
-            assetPath: 'assets/sounds/narasi/game_over.mp3',
+            assetPath: 'assets/sounds/narasi/game_over.m4a',
             tooltip: 'Dengarkan pesan semangat',
+            autoPlay: true,
           ),
         ],
       ),
@@ -59,7 +61,7 @@ class GameOverScreen extends ConsumerWidget {
 
               /// TITLE
               const Text(
-                "💀 Kamu Kehabisan Nyawa!",
+                "Kesempatanmu habis",
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
@@ -70,7 +72,7 @@ class GameOverScreen extends ConsumerWidget {
 
               /// SUBTITLE
               const Text(
-                "Tenang... kamu bisa coba lagi 💪",
+                "Tidak apa-apa. Kamu bisa mulai lagi dan mencoba strategi lain.",
                 style: TextStyle(fontSize: 16, color: Colors.black54),
               ),
 
@@ -93,16 +95,16 @@ class GameOverScreen extends ConsumerWidget {
                 ),
                 child: Column(
                   children: [
-                    Text("⭐ XP: ${game.xp}"),
+                    Text("XP terkumpul: ${game.xp}"),
                     const SizedBox(height: 5),
-                    Text("🏆 Level: ${game.level}"),
+                    Text("Tahap terakhir: ${game.level}"),
                   ],
                 ),
               ),
 
               const SizedBox(height: 40),
 
-              /// 🔁 RETRY BUTTON (PRIMARY)
+              /// Tombol mulai ulang
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
@@ -112,7 +114,8 @@ class GameOverScreen extends ConsumerWidget {
                   ),
                   backgroundColor: Colors.red,
                 ),
-                onPressed: () {
+                onPressed: () async {
+                  await ref.read(audioControllerProvider).stopNarration();
                   ref.read(gameProvider.notifier).resetGame();
 
                   Navigator.pushAndRemoveUntil(
@@ -122,7 +125,7 @@ class GameOverScreen extends ConsumerWidget {
                   );
                 },
                 child: const Text(
-                  "🔁 Coba Lagi",
+                  "Mulai Lagi",
                   style: TextStyle(fontSize: 16, color: Colors.white),
                 ),
               ),
@@ -131,7 +134,8 @@ class GameOverScreen extends ConsumerWidget {
 
               /// 🗺️ BACK TO MAP (SECONDARY)
               TextButton(
-                onPressed: () {
+                onPressed: () async {
+                  await ref.read(audioControllerProvider).stopNarration();
                   ref
                       .read(gameProvider.notifier)
                       .gameOverButKeepProgress();
@@ -143,7 +147,7 @@ class GameOverScreen extends ConsumerWidget {
                   );
                 },
                 child: const Text(
-                  "Kembali ke Map",
+                  "Kembali ke Peta",
                   style: TextStyle(fontSize: 14),
                 ),
               ),

@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:just_audio/just_audio.dart';
 
 import 'package:petualangansiagabumi/core/features/lesson/decision_screen.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/game_status_bar.dart';
 
+import 'package:petualangansiagabumi/core/utils/audio_controller.dart';
 import 'package:petualangansiagabumi/core/utils/providers.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
 
@@ -31,10 +32,6 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen> {
   bool shake = false;
 
   /// 🔥 MULTI AUDIO (ANTI LAG)
-  final AudioPlayer clickPlayer = AudioPlayer();
-  final AudioPlayer correctPlayer = AudioPlayer();
-  final AudioPlayer wrongPlayer = AudioPlayer();
-
   @override
   void initState() {
     super.initState();
@@ -42,45 +39,28 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen> {
     data = ref.read(matchingProvider).getData();
 
     /// 🔥 preload semua audio
-    clickPlayer.setAsset('assets/sounds/click.mp3');
-    correctPlayer.setAsset('assets/sounds/correct.mp3');
-    wrongPlayer.setAsset('assets/sounds/wrong.mp3');
   }
 
   @override
   void dispose() {
-    clickPlayer.dispose();
-    correctPlayer.dispose();
-    wrongPlayer.dispose();
     super.dispose();
   }
 
   /// 🔊 AUDIO SUPER SMOOTH
   Future<void> playClick() async {
-    try {
-      clickPlayer.stop();
-      await clickPlayer.seek(Duration.zero);
-      clickPlayer.play();
-    } catch (_) {}
+    await ref.read(audioControllerProvider).playEffect(SoundEffect.click);
   }
 
   Future<void> playCorrect() async {
-    try {
-      correctPlayer.stop();
-      await correctPlayer.seek(Duration.zero);
-      correctPlayer.play();
-    } catch (_) {}
+    await ref.read(audioControllerProvider).playEffect(SoundEffect.correct);
   }
 
   Future<void> playWrong() async {
-    try {
-      wrongPlayer.stop();
-      await wrongPlayer.seek(Duration.zero);
-      wrongPlayer.play();
-    } catch (_) {}
+    await ref.read(audioControllerProvider).playEffect(SoundEffect.wrong);
   }
 
   void selectLeft(String value) async {
+    await ref.read(audioControllerProvider).stopNarration();
     await playClick();
     setState(() => selectedLeft = value);
   }
@@ -156,7 +136,7 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7FB),
       appBar: AppBar(
-        title: const Text("POS 3 - Dampak Bencana"),
+        title: const Text("Cocokkan Dampak"),
         centerTitle: true,
       ),
       body: Stack(
@@ -179,10 +159,7 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen> {
                       Row(
                         mainAxisAlignment:
                             MainAxisAlignment.spaceBetween,
-                        children: [
-                          _badge("❤️ ${game.hearts}", Colors.red),
-                          _badge("⭐ ${game.xp}", Colors.orange),
-                        ],
+                        children: [GameStatusBar(hearts: game.hearts, xp: game.xp)],
                       ),
                       const SizedBox(height: 10),
 
@@ -220,8 +197,9 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen> {
                       ),
                     ),
                     AudioNarrationButton(
-                      assetPath: 'assets/sounds/narasi/matching_instruction.mp3',
+                      assetPath: 'assets/sounds/narasi/matching_instruction.m4a',
                       tooltip: 'Dengarkan instruksi',
+                      autoPlay: true,
                     ),
                   ],
                 ),
@@ -306,24 +284,6 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen> {
     );
   }
 
-  Widget _badge(String text, Color color) {
-    return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.15),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
 }
 
 /// 🔥 WIDGET TERPISAH (ANTI REBUILD BERAT)

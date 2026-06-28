@@ -48,8 +48,9 @@ class _PPTScreenState extends State<PPTScreen> {
         centerTitle: true,
         actions: const [
           AudioNarrationButton(
-            assetPath: 'assets/sounds/narasi/ppt_intro.mp3',
+            assetPath: 'assets/sounds/narasi/ppt_intro.m4a',
             tooltip: 'Dengarkan pengantar materi',
+            autoPlay: true,
           ),
         ],
       ),

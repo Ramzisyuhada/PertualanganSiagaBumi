@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:just_audio/just_audio.dart';
 import 'package:petualangansiagabumi/core/features/quiz/quiz_screen.dart';
 
+import 'package:petualangansiagabumi/core/utils/audio_controller.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
+import 'package:petualangansiagabumi/core/utils/providers.dart';
 import 'package:petualangansiagabumi/data/models/DecisionQuestion.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/game_status_bar.dart';
 
 class DecisionScreen extends ConsumerStatefulWidget {
   const DecisionScreen({super.key});
@@ -14,8 +16,7 @@ class DecisionScreen extends ConsumerStatefulWidget {
   ConsumerState<DecisionScreen> createState() => _DecisionScreenState();
 }
 
-class _DecisionScreenState extends ConsumerState<DecisionScreen>
-    with TickerProviderStateMixin {
+class _DecisionScreenState extends ConsumerState<DecisionScreen> {
   int sectionIndex = 0;
   int questionIndex = 0;
 
@@ -23,50 +24,14 @@ class _DecisionScreenState extends ConsumerState<DecisionScreen>
   bool answered = false;
   bool isLocked = false; // 🔥 anti spam tap
 
-  final AudioPlayer player = AudioPlayer();
 
-  late AnimationController _scaleController;
 
-  @override
-  void initState() {
-    super.initState();
-
-    player.setVolume(1.0);
 
     /// 🔊 PRELOAD AUDIO (ANTI LAG)
-    _preloadAudio();
-
-    _scaleController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
-      lowerBound: 0.95,
-      upperBound: 1.0,
-    )..forward();
-  }
-
-  Future<void> _preloadAudio() async {
-    try {
-      await player.setAsset('assets/sounds/click.mp3');
-    } catch (_) {}
-  }
-
-  @override
-  void dispose() {
-    player.dispose();
-    _scaleController.dispose();
-    super.dispose();
-  }
 
   /// 🔊 PLAY SOUND (NO LAG)
-  Future<void> playSound(String file) async {
-    try {
-      await player.stop();
-      await player.setAsset('assets/sounds/$file');
-      await player.seek(Duration.zero);
-      await player.play();
-    } catch (e) {
-      debugPrint("AUDIO ERROR: $e");
-    }
+  Future<void> playSound(SoundEffect effect) {
+    return ref.read(audioControllerProvider).playEffect(effect);
   }
 
   int get totalQuestions {
@@ -108,10 +73,7 @@ class _DecisionScreenState extends ConsumerState<DecisionScreen>
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _badge("❤️ ${game.hearts}", Colors.red),
-                    _badge("⭐ ${game.xp} XP", Colors.orange),
-                  ],
+                  children: [GameStatusBar(hearts: game.hearts, xp: game.xp)],
                 ),
                 const SizedBox(height: 12),
 
@@ -130,7 +92,7 @@ class _DecisionScreenState extends ConsumerState<DecisionScreen>
 
                 const SizedBox(height: 6),
                 Text(
-                  "$currentQuestionNumber / $totalQuestions",
+                  "Skenario $currentQuestionNumber dari $totalQuestions",
                   style: const TextStyle(fontSize: 12),
                 )
               ],
@@ -169,8 +131,9 @@ class _DecisionScreenState extends ConsumerState<DecisionScreen>
                     ),
                     AudioNarrationButton(
                       assetPath:
-                          'assets/sounds/narasi/decision_$currentQuestionNumber.mp3',
+                          'assets/sounds/narasi/decision_$currentQuestionNumber.m4a',
                       tooltip: 'Dengarkan skenario dan pilihan',
+                      autoPlay: true,
                     ),
                   ],
                 ),
@@ -210,7 +173,8 @@ class _DecisionScreenState extends ConsumerState<DecisionScreen>
 
                     isLocked = true;
 
-                    await playSound("click.mp3");
+                    await ref.read(audioControllerProvider).stopNarration();
+                    await playSound(SoundEffect.click);
 
                     setState(() {
                       selectedIndex = i;
@@ -219,10 +183,10 @@ class _DecisionScreenState extends ConsumerState<DecisionScreen>
 
                     if (i == question.correctIndex) {
                       ref.read(gameProvider.notifier).correctAnswer();
-                      await playSound("correct.mp3");
+                      await playSound(SoundEffect.correct);
                     } else {
                       ref.read(gameProvider.notifier).wrongAnswer();
-                      await playSound("wrong.mp3");
+                      await playSound(SoundEffect.wrong);
                     }
 
                     await Future.delayed(
@@ -290,21 +254,4 @@ class _DecisionScreenState extends ConsumerState<DecisionScreen>
     }
   }
 
-  Widget _badge(String text, Color color) {
-    return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
 }

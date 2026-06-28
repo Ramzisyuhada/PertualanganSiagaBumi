@@ -1,27 +1,26 @@
 # Rekaman audio Petualang Siaga Bumi
 
-Letakkan rekaman MP3 asli pada folder `assets/sounds/narasi/` dengan nama berikut.
+Letakkan rekaman audio asli pada folder `assets/sounds/narasi/` dengan nama berikut.
 Semua tombol speaker di aplikasi sudah merujuk ke nama-nama ini.
 
 ## Materi
 
-- `lesson_1.mp3` sampai `lesson_4.mp3`
-- `drag_instruction.mp3` (instruksi umum; soal drag & drop diacak)
-- `matching_instruction.mp3`
-- `story_start.mp3`, `story_safe.mp3`, `story_injured.mp3`, `story_win.mp3`
+- `lesson_1.m4a` sampai `lesson_4.m4a`
+- `drag_instruction.m4a` (instruksi umum; soal drag & drop diacak)
+- `matching_instruction.m4a`
+- `story_start.m4a`, `story_safe.m4a`, `story_injured.m4a`, `story_win.m4a`
 
 ## Soal
 
-- `decision_1.mp3` sampai jumlah soal decision
-- `quiz_gempa.mp3`, `quiz_banjir.mp3`, `quiz_longsor.mp3`
+- `decision_1.m4a` sampai jumlah soal decision
+- `quiz_gempa.m4a`, `quiz_banjir.m4a`, `quiz_longsor.m4a`
 
 ## Hasil
 
-- `level_unlocked.mp3`
-- `quiz_passed.mp3`
-- `quiz_retry.mp3`
-- `game_over.mp3`
-- `map_welcome.mp3`, `about_app.mp3`, dan `ppt_intro.mp3`
+- `quiz_passed.m4a`
+- `quiz_retry.m4a`
+- `game_over.m4a`
+- `map_welcome.m4a`, `about.m4a`, dan `ppt_intro.m4a`
 
-Format yang disarankan: MP3 mono, 44.1 kHz, dengan suara jelas dan jeda pendek
+Format yang disarankan: M4A atau MP3 mono, 44.1 kHz, dengan suara jelas dan jeda pendek
 antar kalimat. Setelah file dimasukkan, jalankan `flutter pub get` lalu aplikasi.

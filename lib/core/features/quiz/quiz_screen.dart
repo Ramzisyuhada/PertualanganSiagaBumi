@@ -1,12 +1,13 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:just_audio/just_audio.dart';
 
+import 'package:petualangansiagabumi/core/utils/audio_controller.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
+import 'package:petualangansiagabumi/core/utils/providers.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
-import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/game_status_bar.dart';
 
 import '../result/game_over_screen.dart';
 
@@ -28,8 +29,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   bool showXp = false;
   int xpGained = 0;
 
-  final AudioPlayer player = AudioPlayer();
-
   List<Map<String, dynamic>> questions = [
     {
       "question": "Apa yang harus dilakukan saat gempa?",
@@ -40,7 +39,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         "Tidur"
       ],
       "answer": 1,
-      "audio": "assets/sounds/narasi/quiz_gempa.mp3"
+      "audio": "assets/sounds/narasi/quiz_gempa.m4a"
     },
     {
       "question": "Saat banjir?",
@@ -51,7 +50,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         "Berenang deras"
       ],
       "answer": 1,
-      "audio": "assets/sounds/narasi/quiz_banjir.mp3"
+      "audio": "assets/sounds/narasi/quiz_banjir.m4a"
     },
     {
       "question": "Jika longsor?",
@@ -62,7 +61,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         "Diam"
       ],
       "answer": 1,
-      "audio": "assets/sounds/narasi/quiz_longsor.mp3"
+      "audio": "assets/sounds/narasi/quiz_longsor.m4a"
     },
   ];
 
@@ -70,30 +69,30 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   void initState() {
     super.initState();
     questions.shuffle(Random());
-    _preloadAudio();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _playCurrentQuestionNarration();
+    });
   }
 
-  Future<void> _preloadAudio() async {
+  Future<void> _playNarration(String assetPath) async {
     try {
-      await player.setAsset('assets/sounds/click.mp3');
-    } catch (_) {}
-  }
-
-  @override
-  void dispose() {
-    player.dispose();
-    super.dispose();
-  }
-
-  Future<void> playSound(String file) async {
-    try {
-      await player.stop();
-      await player.setAsset('assets/sounds/$file');
-      await player.seek(Duration.zero);
-      await player.play();
+      await ref.read(audioControllerProvider).playNarration(assetPath);
     } catch (e) {
-      debugPrint("AUDIO ERROR: $e");
+      debugPrint("NARRATION AUDIO ERROR: $e");
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Audio narasi belum tersedia.')),
+      );
     }
+  }
+
+  Future<void> _playEffect(SoundEffect effect) {
+    return ref.read(audioControllerProvider).playEffect(effect);
+  }
+
+  Future<void> _playCurrentQuestionNarration() async {
+    if (!mounted) return;
+    await _playNarration(questions[currentIndex]["audio"] as String);
   }
 
   double get scorePercent {
@@ -102,9 +101,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
   void selectAnswer(int index) async {
     if (answered || isLocked) return;
-    isLocked = true;
+    setState(() => isLocked = true);
 
-    await playSound("click.mp3");
+    await ref.read(audioControllerProvider).stopNarration();
+    await _playEffect(SoundEffect.click);
 
     setState(() {
       selectedIndex = index;
@@ -116,7 +116,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
     if (isCorrect) {
       correctCount++;
-      await playSound("correct.mp3");
+      await _playEffect(SoundEffect.correct);
 
       ref.read(gameProvider.notifier).correctAnswer();
 
@@ -125,12 +125,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         xpGained = 15;
       });
     } else {
-      await playSound("wrong.mp3");
+      await _playEffect(SoundEffect.wrong);
 
       ref.read(gameProvider.notifier).wrongAnswer();
 
       final game = ref.read(gameProvider);
       if (game.hearts <= 0) {
+        if (!mounted) return;
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => const GameOverScreen()),
@@ -150,10 +151,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           selectedIndex = null;
           answered = false;
         });
+        _playCurrentQuestionNarration();
       } else {
         finishQuiz();
       }
-      isLocked = false;
+      if (mounted) setState(() => isLocked = false);
     });
   }
 
@@ -161,22 +163,26 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     final score = scorePercent;
 
     if (score >= 75) {
-      await playSound("correct.mp3");
+      await _playEffect(SoundEffect.correct);
       ref.read(gameProvider.notifier).unlockNextLevel();
 
+      if (!mounted) return;
       showDialog(
         context: context,
         barrierDismissible: false,
         builder: (_) => _successDialog(score),
       );
+      _playNarration('assets/sounds/narasi/quiz_passed.m4a');
     } else {
-      await playSound("wrong.mp3");
+      await _playEffect(SoundEffect.wrong);
 
+      if (!mounted) return;
       showDialog(
         context: context,
         barrierDismissible: false,
         builder: (_) => _retryDialog(score),
       );
+      _playNarration('assets/sounds/narasi/quiz_retry.m4a');
     }
   }
 
@@ -188,22 +194,23 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text("🎉 LULUS!", style: TextStyle(fontSize: 22)),
-              AudioNarrationButton(
-                assetPath: 'assets/sounds/narasi/quiz_passed.mp3',
+              const Text("Kamu berhasil!", style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+              _narrationButton(
+                assetPath: 'assets/sounds/narasi/quiz_passed.m4a',
                 tooltip: 'Dengarkan hasil',
               ),
             ],
           ),
           const SizedBox(height: 10),
-          Text("Nilai: ${score.toStringAsFixed(0)}%"),
-          Text("Benar: $correctCount / ${questions.length}"),
+          Text("Skor akhir: ${score.toStringAsFixed(0)}%"),
+          Text("$correctCount dari ${questions.length} jawaban benar"),
           const SizedBox(height: 20),
           ElevatedButton(
             onPressed: () {
+              ref.read(audioControllerProvider).stopNarration();
               Navigator.pop(context);
               Navigator.pop(context);
             },
@@ -222,21 +229,22 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text("❌ Belum Lulus"),
-              AudioNarrationButton(
-                assetPath: 'assets/sounds/narasi/quiz_retry.mp3',
+              const Text("Belum berhasil", style: TextStyle(fontWeight: FontWeight.w700)),
+              _narrationButton(
+                assetPath: 'assets/sounds/narasi/quiz_retry.m4a',
                 tooltip: 'Dengarkan pesan semangat',
               ),
             ],
           ),
-          Text("Nilai: ${score.toStringAsFixed(0)}%"),
-          Text("Benar: $correctCount / ${questions.length}"),
+          Text("Skor saat ini: ${score.toStringAsFixed(0)}%"),
+          Text("$correctCount dari ${questions.length} jawaban benar"),
           const SizedBox(height: 20),
           ElevatedButton(
             onPressed: () {
+              ref.read(audioControllerProvider).stopNarration();
               Navigator.pop(context);
               setState(() {
                 currentIndex = 0;
@@ -245,11 +253,48 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                 correctCount = 0;
                 questions.shuffle();
               });
+              _playCurrentQuestionNarration();
             },
             child: const Text("Ulangi"),
           )
         ],
       ),
+    );
+  }
+
+  Widget _narrationButton({
+    required String assetPath,
+    required String tooltip,
+  }) {
+    final audio = ref.watch(audioControllerProvider);
+    final isLoading = audio.isNarrationLoading(assetPath);
+    final isPlaying = audio.isNarrationPlaying(assetPath);
+
+    return IconButton(
+      tooltip: isPlaying ? 'Hentikan audio' : tooltip,
+      onPressed: isLoading
+          ? null
+          : () async {
+              try {
+                await ref
+                    .read(audioControllerProvider)
+                    .toggleNarration(assetPath);
+              } catch (_) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Audio narasi belum tersedia.')),
+                );
+              }
+            },
+      icon: isLoading
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(
+              isPlaying ? Icons.stop_circle_rounded : Icons.volume_up_rounded,
+            ),
     );
   }
 
@@ -262,7 +307,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7FB),
-      appBar: AppBar(title: const Text("Quiz")),
+      appBar: AppBar(title: const Text("Uji Kesiapsiagaan")),
 
       body: Stack(
         children: [
@@ -276,10 +321,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text("❤️ ${game.hearts}"),
-                        Text("⭐ ${game.xp} XP"),
-                      ],
+                      children: [GameStatusBar(hearts: game.hearts, xp: game.xp)],
                     ),
                     const SizedBox(height: 8),
 
@@ -287,7 +329,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     const SizedBox(height: 6),
 
                     Text(
-                      "Soal ${currentIndex + 1}/${questions.length} • Score ${scorePercent.toStringAsFixed(0)}%",
+                      "Soal ${currentIndex + 1} dari ${questions.length} · Skor ${scorePercent.toStringAsFixed(0)}%",
                       style: const TextStyle(fontSize: 12),
                     )
                   ],
@@ -317,7 +359,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                               fontSize: 18, fontWeight: FontWeight.bold),
                         ),
                       ),
-                      AudioNarrationButton(
+                      _narrationButton(
                         assetPath: question["audio"] as String,
                         tooltip: 'Dengarkan soal dan pilihan jawaban',
                       ),

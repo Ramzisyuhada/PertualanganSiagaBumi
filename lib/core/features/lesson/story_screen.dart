@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:just_audio/just_audio.dart';
 
 import 'package:petualangansiagabumi/core/utils/providers.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
+import 'package:petualangansiagabumi/core/utils/audio_controller.dart';
 
 import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/game_status_bar.dart';
 
 class StoryScreen extends ConsumerStatefulWidget {
   const StoryScreen({super.key});
@@ -17,7 +18,6 @@ class StoryScreen extends ConsumerStatefulWidget {
 }
 
 class _StoryScreenState extends ConsumerState<StoryScreen> {
-  final AudioPlayer _feedbackPlayer = AudioPlayer();
   String currentId = "start";
 
   bool isAnswered = false;
@@ -30,27 +30,10 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
   int step = 0;
   final int totalStep = 5;
 
-  @override
-  void dispose() {
-    _feedbackPlayer.dispose();
-    super.dispose();
-  }
-
-  Future<void> _playFeedback(bool isCorrect) async {
-    try {
-      await _feedbackPlayer.stop();
-      await _feedbackPlayer.setAsset(
-        isCorrect ? 'assets/sounds/correct.mp3' : 'assets/sounds/wrong.mp3',
-      );
-      await _feedbackPlayer.seek(Duration.zero);
-      await _feedbackPlayer.play();
-    } catch (error) {
-      debugPrint('Audio feedback gagal diputar: $error');
-    }
-  }
-
-  void chooseOption(String text, String nextId, bool isCorrect) {
+  void chooseOption(String text, String nextId, bool isCorrect) async {
     if (isAnswered) return;
+
+    await ref.read(audioControllerProvider).stopNarration();
 
     setState(() {
       selected = text;
@@ -59,12 +42,12 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
     });
 
     if (isCorrect) {
-      _playFeedback(true);
+      ref.read(audioControllerProvider).playEffect(SoundEffect.correct);
       ref.read(gameProvider.notifier).correctAnswer();
       showXp = true;
       xp = 20;
     } else {
-      _playFeedback(false);
+      ref.read(audioControllerProvider).playEffect(SoundEffect.wrong);
       ref.read(gameProvider.notifier).wrongAnswer();
     }
 
@@ -111,10 +94,7 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
                     Row(
                       mainAxisAlignment:
                           MainAxisAlignment.spaceBetween,
-                      children: [
-                        _badge("❤️ ${game.hearts}", Colors.red),
-                        _badge("⭐ ${game.xp}", Colors.orange),
-                      ],
+                      children: [GameStatusBar(hearts: game.hearts, xp: game.xp)],
                     ),
                     const SizedBox(height: 12),
 
@@ -166,8 +146,9 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
                         ),
                       ),
                       AudioNarrationButton(
-                        assetPath: 'assets/sounds/narasi/story_$currentId.mp3',
+                        assetPath: 'assets/sounds/narasi/story_$currentId.m4a',
                         tooltip: 'Dengarkan skenario',
+                        autoPlay: true,
                       ),
                     ],
                   ),
@@ -254,20 +235,6 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
     );
   }
 
-  Widget _badge(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.15),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(color: color, fontWeight: FontWeight.bold),
-      ),
-    );
-  }
 }
 
 /// 🔥 OPTION BUTTON (DUOLINGO STYLE)

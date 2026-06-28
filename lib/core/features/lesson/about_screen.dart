@@ -40,8 +40,9 @@ class AboutScreen extends StatelessWidget {
                       onPressed: () => Navigator.pop(context),
                     ),
                     const AudioNarrationButton(
-                      assetPath: 'assets/sounds/narasi/about_app.mp3',
+                      assetPath: 'assets/sounds/narasi/about.m4a',
                       tooltip: 'Dengarkan tentang aplikasi',
+                      autoPlay: true,
                     ),
                   ],
                 ),
@@ -126,11 +127,11 @@ class AboutScreen extends StatelessWidget {
                   icon: Icons.videogame_asset,
                   title: "Fitur Utama",
                   content:
-                      "• Lesson Interaktif\n"
-                      "• Drag & Drop\n"
-                      "• Matching Game\n"
-                      "• Story Decision\n"
-                      "• Quiz + Sertifikat",
+                      "• Materi interaktif\n"
+                      "• Pilah dan pasangkan kartu\n"
+                      "• Skenario tanggap bencana\n"
+                      "• Kuis kesiapsiagaan\n"
+                      "• Sertifikat pencapaian",
                   color: Colors.green,
                 ),
 
@@ -146,7 +147,7 @@ class AboutScreen extends StatelessWidget {
 
                 Center(
                   child: Text(
-                    "© 2025 Edukasi Bencana Indonesia",
+                    "© 2025 Petualang Siaga Bumi",
                     style: TextStyle(color: Colors.grey.shade600),
                   ),
                 )

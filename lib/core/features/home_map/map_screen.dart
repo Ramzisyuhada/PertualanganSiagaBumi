@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:just_audio/just_audio.dart';
 
 import 'package:petualangansiagabumi/core/features/lesson/about_screen.dart';
 import 'package:petualangansiagabumi/core/features/lesson/decision_screen.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/level_bubble.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/map_path_painter.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/game_status_bar.dart';
+import 'package:petualangansiagabumi/core/utils/audio_controller.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
+import 'package:petualangansiagabumi/core/utils/providers.dart';
 
 import '../lesson/lesson_screen.dart';
 import '../lesson/drag_drop_screen.dart';
@@ -42,8 +44,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
     with SingleTickerProviderStateMixin {
 
   late AnimationController controller;
-  final AudioPlayer clickPlayer = AudioPlayer();
-
   bool isNavigating = false;
 
   @override
@@ -56,23 +56,17 @@ class _MapScreenState extends ConsumerState<MapScreen>
     )..repeat();
 
     /// 🔥 PRELOAD AUDIO (ANTI LAG)
-    clickPlayer.setAsset('assets/sounds/click.mp3');
   }
 
   @override
   void dispose() {
-    clickPlayer.dispose();
     controller.dispose();
     super.dispose();
   }
 
   /// 🔊 AUDIO SMOOTH
   Future<void> playClick() async {
-    try {
-      clickPlayer.stop();
-      await clickPlayer.seek(Duration.zero);
-      clickPlayer.play();
-    } catch (_) {}
+    await ref.read(audioControllerProvider).playEffect(SoundEffect.click);
   }
 
   /// 🎬 NAVIGATION ANIMATION
@@ -114,11 +108,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final game = ref.watch(gameProvider);
 
     final levels = [
-      LevelModel(title: "POS 1", screen: const LessonScreen()),
-      LevelModel(title: "POS 2", screen: const DragDropScreen()),
-      LevelModel(title: "POS 3", screen: const MatchingScreen()),
-      LevelModel(title: "POS 4", screen: const DecisionScreen()),
-      LevelModel(title: "POS 5", screen: QuizScreen()),
+      LevelModel(title: "Kenali bencana", screen: const LessonScreen()),
+      LevelModel(title: "Pilah ancaman", screen: const DragDropScreen()),
+      LevelModel(title: "Cocokkan dampak", screen: const MatchingScreen()),
+      LevelModel(title: "Ambil keputusan", screen: const DecisionScreen()),
+      LevelModel(title: "Uji kesiapsiagaan", screen: QuizScreen()),
     ];
 
     final avatarPos = getPosition(
@@ -134,23 +128,26 @@ class _MapScreenState extends ConsumerState<MapScreen>
             /// HEADER
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  _badge("❤️ ${game.hearts}", Colors.red),
-                  _badge("⭐ ${game.xp}", Colors.orange),
-                  _badge("🏆 Lv ${game.level}", Colors.green),
+                  GameStatusBar(hearts: game.hearts, xp: game.xp),
+                  _levelChip(game.level),
 
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const AudioNarrationButton(
-                        assetPath: 'assets/sounds/narasi/map_welcome.mp3',
+                        assetPath: 'assets/sounds/narasi/map_welcome.m4a',
                         tooltip: 'Dengarkan petunjuk peta',
+                        autoPlay: true,
                       ),
                       IconButton(
                         icon: const Icon(Icons.info_outline),
-                        onPressed: () {
+                        onPressed: () async {
+                          await ref.read(audioControllerProvider).stopNarration();
                           Navigator.push(
                             context,
                             MaterialPageRoute(
@@ -209,6 +206,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                   isNavigating = true;
 
                                   await playClick();
+                                  await ref.read(audioControllerProvider).stopNarration();
 
                                   await Future.delayed(
                                       const Duration(milliseconds: 120));
@@ -236,16 +234,23 @@ class _MapScreenState extends ConsumerState<MapScreen>
     );
   }
 
-  Widget _badge(String text, Color color) {
+  Widget _levelChip(int level) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(20),
+        color: Colors.green.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(12),
       ),
-      child: Text(
-        text,
-        style: TextStyle(color: color, fontWeight: FontWeight.bold),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.terrain_rounded, size: 17, color: Colors.green),
+          const SizedBox(width: 6),
+          Text(
+            'Tahap $level',
+            style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w700, fontSize: 12),
+          ),
+        ],
       ),
     );
   }
@@ -270,7 +275,7 @@ class _Avatar extends StatelessWidget {
         child: const CircleAvatar(
           radius: 20,
           backgroundColor: Colors.orange,
-          child: Icon(Icons.person, color: Colors.white),
+          child: Icon(Icons.hiking_rounded, color: Colors.white),
         ),
       ).animate().scale(duration: 300.ms),
     );

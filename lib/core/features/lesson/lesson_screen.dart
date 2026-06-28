@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:just_audio/just_audio.dart';
 
 import 'package:petualangansiagabumi/core/presentation/widgets/lesson_card.dart';
+import 'package:petualangansiagabumi/core/utils/audio_controller.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
+import 'package:petualangansiagabumi/core/utils/providers.dart';
 import 'drag_drop_screen.dart';
 
 import 'ppt_screen.dart';
 import 'video_screen.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/game_status_bar.dart';
 
 /// 🔥 DATA DI LUAR (ANTI REBUILD)
 final List<Map<String, dynamic>> lessons = [
@@ -48,30 +50,23 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
   bool showXp = false;
   int xpValue = 0;
 
-  final AudioPlayer player = AudioPlayer();
+  Future<void> playSound(SoundEffect effect) {
+    return ref.read(audioControllerProvider).playEffect(effect);
+  }
 
   @override
   void initState() {
     super.initState();
 
     /// 🔥 PRELOAD AUDIO (WAJIB)
-    player.setAsset('assets/sounds/click.mp3');
   }
 
   @override
   void dispose() {
-    player.dispose();
     super.dispose();
   }
 
   /// 🔊 AUDIO ANTI LAG
-  Future<void> playSound(String file) async {
-    try {
-      player.stop();
-      await player.seek(Duration.zero);
-      player.play();
-    } catch (_) {}
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +78,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7FB),
       appBar: AppBar(
-        title: const Text("POS 1 - Pembelajaran"),
+        title: const Text("Kenali Bencana"),
         centerTitle: true,
       ),
       body: Stack(
@@ -99,10 +94,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                     Row(
                       mainAxisAlignment:
                           MainAxisAlignment.spaceBetween,
-                      children: [
-                        _badge("❤️ ${game.hearts}", Colors.red),
-                        _badge("⭐ ${game.xp} XP", Colors.orange),
-                      ],
+                      children: [GameStatusBar(hearts: game.hearts, xp: game.xp)],
                     ),
                     const SizedBox(height: 10),
 
@@ -117,7 +109,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                     ),
 
                     const SizedBox(height: 5),
-                    Text("${game.openedCards.length}/${lessons.length} selesai"),
+                    Text("${game.openedCards.length} dari ${lessons.length} materi sudah dibaca"),
                   ],
                 ),
               ),
@@ -142,7 +134,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                         onTap: () async {
                           if (animatingCard != null) return;
 
-                          await playSound("click.mp3");
+                          await playSound(SoundEffect.click);
 
                           if (opened) {
                             _showDetail(context, item, index);
@@ -159,7 +151,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                               .read(gameProvider.notifier)
                               .openCard(title);
 
-                          await playSound("correct.mp3");
+                          await playSound(SoundEffect.correct);
 
                           /// 🔥 SINGLE FLOW (NO BUG)
                           Future.delayed(
@@ -192,7 +184,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                       icon: Icons.slideshow,
                       label: "PPT",
                       onTap: () async {
-                        await playSound("click.mp3");
+                        await playSound(SoundEffect.click);
                         Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -208,7 +200,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                       icon: Icons.play_circle_fill,
                       label: "Video",
                       onTap: () async {
-                        await playSound("click.mp3");
+                        await playSound(SoundEffect.click);
                         Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -227,7 +219,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                 child: ElevatedButton(
                   onPressed: game.openedCards.length == lessons.length
                       ? () async {
-                          await playSound("click.mp3");
+                          await playSound(SoundEffect.click);
                           ref
                               .read(gameProvider.notifier)
                               .unlockNextLevel();
@@ -245,7 +237,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                         const Size(double.infinity, 50),
                     backgroundColor: Colors.green,
                   ),
-                  child: const Text("Lanjut ke POS 2"),
+                  child: const Text("Lanjut: Pilah Ancaman"),
                 ),
               ),
             ],
@@ -285,8 +277,9 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                       ),
                     ),
                     AudioNarrationButton(
-                      assetPath: 'assets/sounds/narasi/lesson_${index + 1}.mp3',
+                      assetPath: 'assets/sounds/narasi/lesson_${index + 1}.m4a',
                       tooltip: 'Dengarkan materi',
+                      autoPlay: true,
                     ),
                   ],
                 ),
@@ -300,22 +293,6 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget _badge(String text, Color color) {
-    return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-            color: color, fontWeight: FontWeight.bold),
-      ),
     );
   }
 

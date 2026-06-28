@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:just_audio/just_audio.dart';
 
 import 'package:petualangansiagabumi/core/utils/providers.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
+import 'package:petualangansiagabumi/core/utils/audio_controller.dart';
 
 import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/game_status_bar.dart';
 
 import 'matching_screen.dart';
 import '../result/game_over_screen.dart';
@@ -34,32 +35,16 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
   bool shake = false;
 
   final targets = ["Banjir", "Longsor", "Gempa"];
-  final AudioPlayer player = AudioPlayer();
 
   @override
   void initState() {
     super.initState();
 
     questions = ref.read(dragDropProvider).getQuestionsByPart(part);
-
-    /// preload audio
-    player.setAsset('assets/sounds/click.mp3');
   }
 
-  @override
-  void dispose() {
-    player.dispose();
-    super.dispose();
-  }
-
-  Future<void> playSound(String file) async {
-    try {
-      await player.stop();
-      await player.setAsset('assets/sounds/$file');
-      await player.play();
-    } catch (e) {
-      debugPrint("AUDIO ERROR: $e");
-    }
+  Future<void> playSound(SoundEffect effect) {
+    return ref.read(audioControllerProvider).playEffect(effect);
   }
 
   void nextStep() async {
@@ -71,7 +56,7 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
       });
     } else {
       if (part < 2) {
-        await playSound("levelup.mp3");
+        await playSound(SoundEffect.correct);
 
         setState(() {
           part++;
@@ -89,7 +74,7 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text("🔥 PART $part DIMULAI!"),
+            content: Text("Bagian $part dimulai. Yuk lanjutkan!"),
           ),
         );
       } else {
@@ -113,7 +98,7 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
     });
 
     if (isCorrect) {
-      await playSound("correct.mp3");
+      await playSound(SoundEffect.correct);
       ref.read(gameProvider.notifier).correctAnswer();
 
       setState(() {
@@ -121,7 +106,7 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
         xpGained = 10;
       });
     } else {
-      await playSound("wrong.mp3");
+      await playSound(SoundEffect.wrong);
       ref.read(gameProvider.notifier).wrongAnswer();
 
       setState(() => shake = true);
@@ -168,7 +153,7 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7FB),
       appBar: AppBar(
-        title: const Text("POS 2 - Interaktif"),
+        title: const Text("Pilah Ancaman"),
         centerTitle: true,
       ),
       body: Stack(
@@ -184,15 +169,12 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
                     Row(
                       mainAxisAlignment:
                           MainAxisAlignment.spaceBetween,
-                      children: [
-                        _badge("❤️ ${game.hearts}", Colors.red),
-                        _badge("⭐ ${game.xp}", Colors.orange),
-                      ],
+                      children: [GameStatusBar(hearts: game.hearts, xp: game.xp)],
                     ),
                     const SizedBox(height: 10),
 
                     Text(
-                      "PART $part",
+                      "Bagian $part",
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         color: Colors.blue,
@@ -227,8 +209,9 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
                       ),
                     ),
                     AudioNarrationButton(
-                      assetPath: 'assets/sounds/narasi/drag_instruction.mp3',
+                      assetPath: 'assets/sounds/narasi/drag_instruction.m4a',
                       tooltip: 'Dengarkan instruksi',
+                      autoPlay: true,
                     ),
                   ],
                 ),
@@ -261,7 +244,7 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
 
                       /// 🔥 kalau di-drag lagi → hapus jawaban lama
                       onDragStarted: () {
-                        playSound("click.mp3");
+                        playSound(SoundEffect.click);
 
                         if (userAnswers.containsKey(option)) {
                           final oldTarget =
@@ -350,9 +333,9 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
                             child: Text(
                               isFilled
                                   ? (isCorrect == true
-                                      ? "✔ $target"
-                                      : "❌ $target (coba lagi)")
-                                  : "Taruh di sini: $target",
+                                      ? "$target sudah tepat"
+                                      : "$target belum tepat, coba lagi")
+                                  : "Letakkan kartu $target di sini",
                               style: const TextStyle(
                                   fontWeight:
                                       FontWeight.bold),
@@ -372,23 +355,6 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
           if (showXp) XpPopup(xp: xpGained),
           if (showXp) const ConfettiWidgetCustom(),
         ],
-      ),
-    );
-  }
-
-  Widget _badge(String text, Color color) {
-    return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-            color: color, fontWeight: FontWeight.bold),
       ),
     );
   }

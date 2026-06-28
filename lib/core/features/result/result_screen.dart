@@ -9,8 +9,9 @@ class ResultScreen extends StatelessWidget {
         title: const Text('Hasil'),
         actions: const [
           AudioNarrationButton(
-            assetPath: 'assets/sounds/narasi/quiz_passed.mp3',
+            assetPath: 'assets/sounds/narasi/quiz_passed.m4a',
             tooltip: 'Dengarkan ucapan selamat',
+            autoPlay: true,
           ),
         ],
       ),
@@ -18,9 +19,9 @@ class ResultScreen extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.emoji_events, size: 100, color: Colors.amber),
-            Text("Selamat!"),
-            Text("Siswa Tangguh Bencana"),
+            const Icon(Icons.workspace_premium_rounded, size: 100, color: Colors.amber),
+            const Text("Selamat!", style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+            const Text("Kamu telah menjadi Siswa Tangguh Bencana."),
           ],
         ),
       ),
