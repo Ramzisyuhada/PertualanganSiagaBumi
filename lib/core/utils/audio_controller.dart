@@ -21,16 +21,18 @@ class AppAudioController extends ChangeNotifier {
   String? _currentNarrationAsset;
   bool _isNarrationLoading = false;
   bool _isNarrationPlaying = false;
+  bool _disposed = false;
 
   AppAudioController() {
-    _narrationSubscription =
-        _narrationPlayer.playerStateStream.listen((state) {
+    _narrationSubscription = _narrationPlayer.playerStateStream.listen((state) {
+      if (_disposed) return;
+
       final isDone = state.processingState == ProcessingState.completed;
       final isPlaying = state.playing && !isDone;
 
       if (_isNarrationPlaying != isPlaying) {
         _isNarrationPlaying = isPlaying;
-        notifyListeners();
+        _notifyIfAlive();
       }
 
       if (isDone) {
@@ -38,9 +40,15 @@ class AppAudioController extends ChangeNotifier {
         _isNarrationLoading = false;
         _isNarrationPlaying = false;
         unawaited(_narrationPlayer.stop());
-        notifyListeners();
+        _notifyIfAlive();
       }
     });
+  }
+
+  void _notifyIfAlive() {
+    if (!_disposed) {
+      notifyListeners();
+    }
   }
 
   bool isNarrationLoading(String assetPath) {
@@ -67,14 +75,14 @@ class AppAudioController extends ChangeNotifier {
       _currentNarrationAsset = assetPath;
       _isNarrationLoading = true;
       _isNarrationPlaying = false;
-      notifyListeners();
+      _notifyIfAlive();
 
       await _narrationPlayer.stop();
       await _narrationPlayer.setAsset(assetPath);
       await _narrationPlayer.seek(Duration.zero);
 
       _isNarrationLoading = false;
-      notifyListeners();
+      _notifyIfAlive();
 
       unawaited(
         _narrationPlayer.play().catchError((error) {
@@ -82,14 +90,14 @@ class AppAudioController extends ChangeNotifier {
           _currentNarrationAsset = null;
           _isNarrationLoading = false;
           _isNarrationPlaying = false;
-          notifyListeners();
+          _notifyIfAlive();
         }),
       );
     } catch (error) {
       _currentNarrationAsset = null;
       _isNarrationLoading = false;
       _isNarrationPlaying = false;
-      notifyListeners();
+      _notifyIfAlive();
       debugPrint('Audio narasi gagal diputar: $error');
       rethrow;
     }
@@ -105,11 +113,16 @@ class AppAudioController extends ChangeNotifier {
   }
 
   Future<void> stopNarration() async {
-    await _narrationPlayer.stop();
+    try {
+      await _narrationPlayer.stop();
+    } catch (_) {
+      // ignore, player bisa saja sudah berhenti / sedang dispose
+    }
+
     _currentNarrationAsset = null;
     _isNarrationLoading = false;
     _isNarrationPlaying = false;
-    notifyListeners();
+    _notifyIfAlive();
   }
 
   Future<void> stopNarrationIfCurrent(String assetPath) async {
@@ -118,7 +131,9 @@ class AppAudioController extends ChangeNotifier {
     }
   }
 
+  @override
   void dispose() {
+    _disposed = true;
     _narrationSubscription.cancel();
     _effectPlayer.dispose();
     _narrationPlayer.dispose();
