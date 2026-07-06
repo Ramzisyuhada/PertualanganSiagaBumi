@@ -74,7 +74,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
     await ref.read(audioControllerProvider).playEffect(SoundEffect.click);
   }
 
-  /// 🎬 NAVIGATION ANIMATION
   void goToScreen(Widget screen) {
     Navigator.push(
       context,

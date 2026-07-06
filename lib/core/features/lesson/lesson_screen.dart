@@ -254,6 +254,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
   void _showDetail(BuildContext context, Map item, int index) {
     showModalBottomSheet(
       context: context,
+      barrierColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
       ),

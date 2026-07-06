@@ -406,6 +406,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       showDialog(
         context: context,
         barrierDismissible: false,
+        barrierColor: Colors.transparent,
         builder: (_) => _successDialog(score),
       );
 
@@ -418,6 +419,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       showDialog(
         context: context,
         barrierDismissible: false,
+        barrierColor: Colors.transparent,
         builder: (_) => _retryDialog(score),
       );
 
