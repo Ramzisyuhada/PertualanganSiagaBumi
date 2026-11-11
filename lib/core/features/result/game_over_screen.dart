@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/app_logo.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
 import 'package:petualangansiagabumi/core/utils/providers.dart';
 import '../home_map/map_screen.dart';
@@ -16,6 +17,20 @@ class GameOverScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFFFFE0E0),
+        foregroundColor: const Color(0xFFC62828),
+        titleTextStyle: const TextStyle(
+          color: Color(0xFFC62828),
+          fontSize: 19,
+          fontWeight: FontWeight.w800,
+        ),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppLogo(size: 28),
+            SizedBox(width: 10),
+            Text('Game Over'),
+          ],
+        ),
         actions: const [
           AudioNarrationButton(
             assetPath: 'assets/sounds/narasi/game_over.m4a',
@@ -71,9 +86,13 @@ class GameOverScreen extends ConsumerWidget {
               const SizedBox(height: 10),
 
               /// SUBTITLE
-              const Text(
-                "Tidak apa-apa. Kamu bisa mulai lagi dan mencoba strategi lain.",
-                style: TextStyle(fontSize: 16, color: Colors.black54),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  "Tidak apa-apa. Kamu bisa mulai lagi dan mencoba strategi lain.",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16, color: Colors.black54),
+                ),
               ),
 
               const SizedBox(height: 30),
@@ -116,16 +135,13 @@ class GameOverScreen extends ConsumerWidget {
                 ),
                 onPressed: () async {
                   await ref.read(audioControllerProvider).stopNarration();
-                  ref.read(gameProvider.notifier).resetGame();
-
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(builder: (_) => const MapScreen()),
-                    (route) => false,
-                  );
+                  // Isi ulang nyawa supaya bisa langsung mencoba lagi.
+                  ref.read(gameProvider.notifier).gameOverButKeepProgress();
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
                 },
                 child: const Text(
-                  "Mulai Lagi",
+                  "Lanjutkan dari Pos Terakhir",
                   style: TextStyle(fontSize: 16, color: Colors.white),
                 ),
               ),
@@ -139,6 +155,7 @@ class GameOverScreen extends ConsumerWidget {
                   ref
                       .read(gameProvider.notifier)
                       .gameOverButKeepProgress();
+                  if (!context.mounted) return;
 
                   Navigator.pushAndRemoveUntil(
                     context,

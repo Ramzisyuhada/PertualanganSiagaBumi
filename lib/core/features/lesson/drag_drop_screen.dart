@@ -1,18 +1,34 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-import 'package:petualangansiagabumi/core/utils/providers.dart';
-import 'package:petualangansiagabumi/core/utils/game_provider.dart';
-import 'package:petualangansiagabumi/core/utils/audio_controller.dart';
-
-import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
-import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
-import 'package:petualangansiagabumi/core/presentation/widgets/game_status_bar.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/kid_ui.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
+import 'package:petualangansiagabumi/core/utils/audio_controller.dart';
+import 'package:petualangansiagabumi/core/utils/game_provider.dart';
+import 'package:petualangansiagabumi/core/utils/providers.dart';
+import 'package:petualangansiagabumi/data/models/drag_drop_model.dart';
 
-import 'matching_screen.dart';
 import '../result/game_over_screen.dart';
+import 'matching_screen.dart';
+
+class _Target {
+  final String name;
+  final IconData icon;
+  final Color color;
+
+  const _Target(this.name, this.icon, this.color);
+}
+
+const _targets = [
+  _Target('Banjir', Icons.water_rounded, Color(0xFF29B6F6)),
+  _Target('Longsor', Icons.landslide_rounded, Color(0xFF8D6E63)),
+  _Target('Gempa', Icons.vibration_rounded, Color(0xFFFF7043)),
+];
 
 class DragDropScreen extends ConsumerStatefulWidget {
   const DragDropScreen({super.key});
@@ -25,21 +41,19 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
   int currentIndex = 0;
   int part = 1;
 
-  late List questions;
+  late List<DragDropModel> questions;
 
-  Map<String, String> userAnswers = {};
-  Map<String, bool> correctnessMap = {};
+  final Map<String, String> userAnswers = {};
+  final Map<String, bool> correctnessMap = {};
 
   bool showXp = false;
   int xpGained = 0;
   bool shake = false;
-
-  final targets = ["Banjir", "Longsor", "Gempa"];
+  bool _advancing = false;
 
   @override
   void initState() {
     super.initState();
-
     questions = ref.read(dragDropProvider).getQuestionsByPart(part);
   }
 
@@ -47,79 +61,79 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
     return ref.read(audioControllerProvider).playEffect(effect);
   }
 
-  void nextStep() async {
+  Future<void> nextStep() async {
+    if (!mounted) return;
     if (currentIndex < questions.length - 1) {
       setState(() {
         currentIndex++;
         userAnswers.clear();
         correctnessMap.clear();
       });
+    } else if (part < 2) {
+      unawaited(playSound(SoundEffect.correct));
+      setState(() {
+        part++;
+        currentIndex = 0;
+        questions = ref.read(dragDropProvider).getQuestionsByPart(part);
+        userAnswers.clear();
+        correctnessMap.clear();
+        showXp = true;
+        xpGained = 50;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('Hebat! Bagian $part dimulai. Yuk lanjutkan!'),
+        ),
+      );
+      Future.delayed(const Duration(seconds: 1), () {
+        if (mounted) setState(() => showXp = false);
+      });
     } else {
-      if (part < 2) {
-        await playSound(SoundEffect.correct);
-
-        setState(() {
-          part++;
-          currentIndex = 0;
-
-          questions =
-              ref.read(dragDropProvider).getQuestionsByPart(part);
-
-          userAnswers.clear();
-          correctnessMap.clear();
-
-          showXp = true;
-          xpGained = 50;
-        });
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Bagian $part dimulai. Yuk lanjutkan!"),
-          ),
-        );
-      } else {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const MatchingScreen()),
-        );
-      }
+      ref.read(gameProvider.notifier).completeLevel(2);
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const MatchingScreen()),
+      );
     }
+    _advancing = false;
   }
 
-  void checkAnswer(String option, String target) async {
+  Future<void> checkAnswer(String option, String target) async {
+    if (_advancing) return;
     final question = questions[currentIndex];
+    final isCorrect = question.answers[option] == target;
 
-    final correct = question.answers[option];
-    final isCorrect = correct == target;
+    // Kotak yang sudah benar tidak boleh ditimpa kartu lain.
+    if (correctnessMap[target] == true) return;
 
     setState(() {
+      userAnswers.removeWhere((_, t) => t == target);
       userAnswers[option] = target;
       correctnessMap[target] = isCorrect;
     });
 
     if (isCorrect) {
-      await playSound(SoundEffect.correct);
+      unawaited(playSound(SoundEffect.correct));
       ref.read(gameProvider.notifier).correctAnswer();
-
       setState(() {
         showXp = true;
         xpGained = 10;
       });
+      Future.delayed(const Duration(seconds: 1), () {
+        if (mounted) setState(() => showXp = false);
+      });
     } else {
-      await playSound(SoundEffect.wrong);
+      unawaited(playSound(SoundEffect.wrong));
       ref.read(gameProvider.notifier).wrongAnswer();
-
       setState(() => shake = true);
-
       Future.delayed(const Duration(milliseconds: 400), () {
         if (mounted) setState(() => shake = false);
       });
 
-      final game = ref.read(gameProvider);
-
-      if (game.hearts <= 0) {
-        ref.read(gameProvider.notifier).unlockNextLevel();
-
+      if (ref.read(gameProvider).hearts <= 0) {
+        await ref.read(audioControllerProvider).stopNarration();
+        if (!mounted) return;
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => const GameOverScreen()),
@@ -128,18 +142,11 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
       }
     }
 
-    Future.delayed(const Duration(seconds: 1), () {
-      if (mounted) setState(() => showXp = false);
-    });
-
-    /// lanjut kalau semua sudah benar
-    final allCorrect = correctnessMap.values
-            .where((v) => v == true)
-            .length ==
-        question.options.length;
-
+    final allCorrect =
+        correctnessMap.values.where((v) => v).length == question.options.length;
     if (allCorrect) {
-      Future.delayed(const Duration(milliseconds: 800), nextStep);
+      _advancing = true;
+      Future.delayed(const Duration(milliseconds: 900), nextStep);
     }
   }
 
@@ -148,243 +155,190 @@ class _DragDropScreenState extends ConsumerState<DragDropScreen> {
     final question = questions[currentIndex];
     final game = ref.watch(gameProvider);
 
-    final progress = (currentIndex + 1) / questions.length;
-
-    return Scaffold(
-      backgroundColor: const Color(0xFFF4F7FB),
-      appBar: AppBar(
-        title: const Text("Pilah Ancaman"),
-        centerTitle: true,
+    return PosScaffold(
+      title: 'Pos 2 · Pilah Ancaman',
+      subtitle: part == 1 ? 'Bagian 1: penyebab bencana' : 'Bagian 2: dampak bencana',
+      color: PosColors.pos2,
+      hearts: game.hearts,
+      xp: game.xp,
+      progress: ((part - 1) * questions.length + currentIndex + 1) / (questions.length * 2),
+      progressLabel: 'Bagian $part · Soal ${currentIndex + 1} dari ${questions.length}',
+      narration: const AudioNarrationButton(
+        assetPath: 'assets/sounds/narasi/drag_instruction.m4a',
+        tooltip: 'Dengarkan instruksi',
+        autoPlay: true,
       ),
-      body: Stack(
-        children: [
-          Column(
-            children: [
-
-              /// HEADER
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment.spaceBetween,
-                      children: [GameStatusBar(hearts: game.hearts, xp: game.xp)],
-                    ),
-                    const SizedBox(height: 10),
-
-                    Text(
-                      "Bagian $part",
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue,
-                      ),
-                    ),
-
-                    const SizedBox(height: 6),
-
-                    TweenAnimationBuilder(
-                      tween: Tween(begin: 0.0, end: progress),
-                      duration:
-                          const Duration(milliseconds: 400),
-                      builder: (context, value, _) {
-                        return LinearProgressIndicator(
-                            value: value);
-                      },
-                    ),
-                  ],
+      overlays: [
+        if (showXp) XpPopup(xp: xpGained),
+        if (showXp) const ConfettiWidgetCustom(),
+      ],
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: Column(
+          children: [
+            QuestionCard(text: question.question, accent: PosColors.pos2),
+            const SizedBox(height: 12),
+            const Row(
+              children: [
+                Icon(Icons.touch_app_rounded, color: Color(0xFF00897B)),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Tekan, tahan, lalu seret kartu ke kotak yang tepat.',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF00695C)),
+                  ),
                 ),
-              ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: question.options.map<Widget>((option) {
+                final placedTarget = userAnswers[option];
+                final placed = placedTarget != null;
+                final isWrong = placed && correctnessMap[placedTarget] == false;
 
-              /// QUESTION
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        question.question,
-                        style: const TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    AudioNarrationButton(
-                      assetPath: 'assets/sounds/narasi/drag_instruction.m4a',
-                      tooltip: 'Dengarkan instruksi',
-                      autoPlay: true,
-                    ),
-                  ],
-                ),
-              ),
-
-              /// DRAG ITEMS
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: question.options.map<Widget>((option) {
-                    final used =
-                        userAnswers.containsKey(option);
-
-                    final isWrong = used &&
-                        correctnessMap[userAnswers[option]] ==
-                            false;
-
-                    /// 🔒 kalau benar → lock
-                    if (used && !isWrong) {
-                      return _dragItem(option,
-                          disabled: true);
+                if (placed && !isWrong) {
+                  return _DragChip(text: option, state: _ChipState.done);
+                }
+                return Draggable<String>(
+                  data: option,
+                  onDragStarted: () {
+                    unawaited(playSound(SoundEffect.click));
+                    if (userAnswers.containsKey(option)) {
+                      final oldTarget = userAnswers[option];
+                      setState(() {
+                        userAnswers.remove(option);
+                        correctnessMap.remove(oldTarget);
+                      });
                     }
-
-                    return Draggable<String>(
-                      data: option,
-
-                      /// 🔥 kalau di-drag lagi → hapus jawaban lama
-                      onDragStarted: () {
-                        playSound(SoundEffect.click);
-
-                        if (userAnswers.containsKey(option)) {
-                          final oldTarget =
-                              userAnswers[option];
-
-                          setState(() {
-                            userAnswers.remove(option);
-                            correctnessMap
-                                .remove(oldTarget);
-                          });
-                        }
-                      },
-
-                      feedback:
-                          _dragItem(option, dragging: true),
-
-                      childWhenDragging: Opacity(
-                        opacity: 0.3,
-                        child: _dragItem(option),
-                      ),
-
-                      child: _dragItem(option,
-                          isWrong: isWrong),
-                    );
-                  }).toList(),
-                ),
-              ),
-
-              const SizedBox(height: 30),
-
-              /// TARGET
-              Expanded(
-                child: Column(
-                  mainAxisAlignment:
-                      MainAxisAlignment.spaceEvenly,
-                  children: targets.map((target) {
-                    final isFilled =
-                        userAnswers.containsValue(target);
-                    final isCorrect =
-                        correctnessMap[target];
-
-                    Color bgColor = Colors.blue.shade50;
-                    Color borderColor = Colors.blue;
-
-                    if (isFilled) {
-                      if (isCorrect == true) {
-                        bgColor = Colors.green.shade100;
-                        borderColor = Colors.green;
-                      } else {
-                        bgColor = Colors.red.shade100;
-                        borderColor = Colors.red;
-                      }
-                    }
-
-                    return DragTarget<String>(
-                      onWillAccept: (_) =>
-                          true, // 🔥 boleh override
-                      onAccept: (data) =>
-                          checkAnswer(data, target),
-                      builder: (context, candidateData, _) {
-                        final isHovering =
-                            candidateData.isNotEmpty;
-
-                        return AnimatedContainer(
-                          duration: const Duration(
-                              milliseconds: 200),
-                          width: double.infinity,
-                          margin: const EdgeInsets.symmetric(
-                              horizontal: 16),
-                          padding:
-                              const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: isHovering
-                                ? Colors.yellow.shade100
-                                : bgColor,
-                            borderRadius:
-                                BorderRadius.circular(20),
-                            border: Border.all(
-                              color: isHovering
-                                  ? Colors.orange
-                                  : borderColor,
-                              width: 3,
-                            ),
-                          ),
-                          child: Center(
-                            child: Text(
-                              isFilled
-                                  ? (isCorrect == true
-                                      ? "$target sudah tepat"
-                                      : "$target belum tepat, coba lagi")
-                                  : "Letakkan kartu $target di sini",
-                              style: const TextStyle(
-                                  fontWeight:
-                                      FontWeight.bold),
-                            ),
-                          ),
-                        )
-                            .animate(target: shake ? 1 : 0)
-                            .shake(hz: 4);
-                      },
-                    );
-                  }).toList(),
-                ),
-              ),
+                  },
+                  feedback: Material(
+                    color: Colors.transparent,
+                    child: Transform.scale(scale: 1.08, child: _DragChip(text: option, state: _ChipState.dragging)),
+                  ),
+                  childWhenDragging: Opacity(opacity: 0.3, child: _DragChip(text: option, state: _ChipState.idle)),
+                  child: _DragChip(text: option, state: isWrong ? _ChipState.wrong : _ChipState.idle),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 20),
+            for (final target in _targets) ...[
+              _buildTarget(target),
+              const SizedBox(height: 12),
             ],
-          ),
-
-          if (showXp) XpPopup(xp: xpGained),
-          if (showXp) const ConfettiWidgetCustom(),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _dragItem(String text,
-      {bool dragging = false,
-      bool disabled = false,
-      bool isWrong = false}) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      padding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        gradient: disabled
-            ? null
-            : LinearGradient(
-                colors: dragging
-                    ? [Colors.orange, Colors.deepOrange]
-                    : isWrong
-                        ? [Colors.red, Colors.redAccent]
-                        : [Colors.green, Colors.teal],
+  Widget _buildTarget(_Target target) {
+    final placedOption = userAnswers.entries
+        .where((e) => e.value == target.name)
+        .map((e) => e.key)
+        .firstOrNull;
+    final isCorrect = correctnessMap[target.name];
+
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (_) => correctnessMap[target.name] != true,
+      onAcceptWithDetails: (details) => checkAnswer(details.data, target.name),
+      builder: (context, candidateData, _) {
+        final hovering = candidateData.isNotEmpty;
+        Color bg = PosColors.light(target.color);
+        Color border = target.color;
+        String label = 'Letakkan kartu ${target.name} di sini';
+        IconData? status;
+        if (placedOption != null && isCorrect == true) {
+          bg = const Color(0xFFE8F5E9);
+          border = const Color(0xFF43A047);
+          label = '${target.name} sudah tepat';
+          status = Icons.check_circle_rounded;
+        } else if (placedOption != null && isCorrect == false) {
+          bg = const Color(0xFFFFEBEE);
+          border = const Color(0xFFE53935);
+          label = '${target.name} belum tepat, coba lagi';
+          status = Icons.cancel_rounded;
+        }
+        if (hovering) {
+          bg = const Color(0xFFFFF8E1);
+          border = const Color(0xFFFFA000);
+        }
+
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: border, width: hovering ? 4 : 3),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(color: target.color, borderRadius: BorderRadius.circular(14)),
+                child: Icon(target.icon, color: Colors.white, size: 26),
               ),
-        color: disabled ? Colors.grey : null,
-        borderRadius: BorderRadius.circular(14),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(target.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                    Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+              if (status != null) Icon(status, color: border, size: 28),
+            ],
+          ),
+        ).animate(target: shake && isCorrect == false ? 1 : 0).shake(hz: 4);
+      },
+    );
+  }
+}
+
+enum _ChipState { idle, dragging, wrong, done }
+
+class _DragChip extends StatelessWidget {
+  final String text;
+  final _ChipState state;
+
+  const _DragChip({required this.text, required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Color> colors = switch (state) {
+      _ChipState.dragging => [const Color(0xFFFFB74D), const Color(0xFFFB8C00)],
+      _ChipState.wrong => [const Color(0xFFEF5350), const Color(0xFFE53935)],
+      _ChipState.done => [const Color(0xFFBDBDBD), const Color(0xFF9E9E9E)],
+      _ChipState.idle => [const Color(0xFF26A69A), const Color(0xFF00897B)],
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: colors),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: state == _ChipState.done
+            ? null
+            : [BoxShadow(color: colors.last.withValues(alpha: 0.35), blurRadius: 8, offset: const Offset(0, 3))],
       ),
-      child: Text(
-        text,
-        style: const TextStyle(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            state == _ChipState.done ? Icons.check_rounded : Icons.drag_indicator_rounded,
             color: Colors.white,
-            fontWeight: FontWeight.bold),
+            size: 18,
+          ),
+          const SizedBox(width: 6),
+          Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14.5)),
+        ],
       ),
     );
   }

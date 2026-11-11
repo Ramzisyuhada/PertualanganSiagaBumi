@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:petualangansiagabumi/core/utils/providers.dart';
 
 class GameState {
   final int hearts;
@@ -29,13 +33,34 @@ class GameState {
 }
 
 class GameNotifier extends StateNotifier<GameState> {
-  GameNotifier()
-      : super(GameState(
-          hearts: 3,
-          xp: 0,
-          level: 1,
-          openedCards: {},
-        ));
+  GameNotifier(this.ref) : super(_loadInitialState(ref));
+
+  final Ref ref;
+
+  static const String _heartsKey = 'game_hearts';
+  static const String _xpKey = 'game_xp';
+  static const String _levelKey = 'game_level';
+  static const String _openedCardsKey = 'game_opened_cards';
+
+  static GameState _loadInitialState(Ref ref) {
+    final prefs = ref.read(sharedPreferencesProvider);
+
+    return GameState(
+      hearts: prefs.getInt(_heartsKey) ?? 3,
+      xp: prefs.getInt(_xpKey) ?? 0,
+      level: prefs.getInt(_levelKey) ?? 1,
+      openedCards: (prefs.getStringList(_openedCardsKey) ?? <String>[]).toSet(),
+    );
+  }
+
+  void _persistState() {
+    final prefs = ref.read(sharedPreferencesProvider);
+
+    unawaited(prefs.setInt(_heartsKey, state.hearts));
+    unawaited(prefs.setInt(_xpKey, state.xp));
+    unawaited(prefs.setInt(_levelKey, state.level));
+    unawaited(prefs.setStringList(_openedCardsKey, state.openedCards.toList()));
+  }
 
   /// =========================
   /// ❤️ GAME OVER CHECK
@@ -54,6 +79,7 @@ class GameNotifier extends StateNotifier<GameState> {
       level: 1,
       openedCards: {},
     );
+    _persistState();
   }
 
   /// =========================
@@ -63,20 +89,34 @@ class GameNotifier extends StateNotifier<GameState> {
     state = state.copyWith(
       hearts: 3, // reset nyawa saja
     );
+    _persistState();
   }
 
   /// =========================
   /// 🔓 UNLOCK NEXT LEVEL
   /// =========================
-void unlockNextLevel() {
-  if (state.level < 5) { // 🔥 batas max level (POS 5)
-    state = state.copyWith(
-      level: state.level + 1,
-    );
+  void unlockNextLevel() {
+    if (state.level < 5) { // 🔥 batas max level (POS 5)
+      state = state.copyWith(
+        level: state.level + 1,
+      );
 
-    print("LEVEL NAIK: ${state.level}");
+      _persistState();
+    }
   }
-}
+
+  /// =========================
+  /// ✅ POS SELESAI
+  /// Membuka pos berikutnya tanpa melompati tahap. Memainkan ulang
+  /// pos lama tidak menaikkan tahap lagi.
+  /// =========================
+  void completeLevel(int pos) {
+    final target = (pos + 1).clamp(1, 5);
+    if (target > state.level) {
+      state = state.copyWith(level: target);
+      _persistState();
+    }
+  }
 
   /// =========================
   /// 📚 OPEN LESSON CARD
@@ -90,6 +130,7 @@ void unlockNextLevel() {
       openedCards: newSet,
       xp: state.xp + 5,
     );
+    _persistState();
   }
 
   /// =========================
@@ -99,6 +140,7 @@ void unlockNextLevel() {
     state = state.copyWith(
       xp: state.xp + 10,
     );
+    _persistState();
   }
 
   /// =========================
@@ -108,6 +150,7 @@ void unlockNextLevel() {
     state = state.copyWith(
       hearts: state.hearts - 1,
     );
+    _persistState();
   }
 
   /// =========================
@@ -127,5 +170,5 @@ void unlockNextLevel() {
 /// =========================
 final gameProvider =
     StateNotifierProvider<GameNotifier, GameState>((ref) {
-  return GameNotifier();
+  return GameNotifier(ref);
 });

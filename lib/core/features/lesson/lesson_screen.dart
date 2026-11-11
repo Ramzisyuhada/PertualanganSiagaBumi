@@ -1,41 +1,39 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 
+import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/kid_ui.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/lesson_card.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/utils/audio_controller.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
 import 'package:petualangansiagabumi/core/utils/providers.dart';
-import 'drag_drop_screen.dart';
 
+import 'drag_drop_screen.dart';
 import 'ppt_screen.dart';
 import 'video_screen.dart';
-import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
-import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
-import 'package:petualangansiagabumi/core/presentation/widgets/game_status_bar.dart';
 
-/// 🔥 DATA DI LUAR (ANTI REBUILD)
-final List<Map<String, dynamic>> lessons = [
-  {
-    "title": "Apa itu Bencana?",
-    "icon": Icons.warning,
-    "content": "Bencana adalah kejadian yang berbahaya bagi manusia dan lingkungan."
-  },
-  {
-    "title": "Jenis Bencana",
-    "icon": Icons.public,
-    "content": "Ada beberapa jenis bencana seperti banjir, gempa, longsor."
-  },
-  {
-    "title": "Mitigasi",
-    "icon": Icons.shield,
-    "content": "Mitigasi adalah cara mengurangi dampak bencana."
-  },
-  {
-    "title": "Evakuasi",
-    "icon": Icons.directions_run,
-    "content": "Evakuasi adalah cara menyelamatkan diri saat bencana."
-  },
+class _Lesson {
+  final String title;
+  final IconData icon;
+  final Color color;
+  final String content;
+
+  const _Lesson(this.title, this.icon, this.color, this.content);
+}
+
+/// Data materi Pos 1 (judul dipakai sebagai kunci progres yang tersimpan).
+const List<_Lesson> lessons = [
+  _Lesson('Apa itu Bencana?', Icons.warning_rounded, Color(0xFFFF7043),
+      'Bencana adalah kejadian yang berbahaya bagi manusia dan lingkungan.'),
+  _Lesson('Jenis Bencana', Icons.public_rounded, Color(0xFF29B6F6),
+      'Ada beberapa jenis bencana seperti banjir, gempa, longsor.'),
+  _Lesson('Mitigasi', Icons.shield_rounded, Color(0xFF66BB6A),
+      'Mitigasi adalah cara mengurangi dampak bencana.'),
+  _Lesson('Evakuasi', Icons.directions_run_rounded, Color(0xFFAB47BC),
+      'Evakuasi adalah cara menyelamatkan diri saat bencana.'),
 ];
 
 class LessonScreen extends ConsumerStatefulWidget {
@@ -48,234 +46,145 @@ class LessonScreen extends ConsumerStatefulWidget {
 class _LessonScreenState extends ConsumerState<LessonScreen> {
   String? animatingCard;
   bool showXp = false;
-  int xpValue = 0;
+  bool _busy = false;
 
   Future<void> playSound(SoundEffect effect) {
     return ref.read(audioControllerProvider).playEffect(effect);
   }
 
-  @override
-  void initState() {
-    super.initState();
+  Future<void> _onCardTap(int index) async {
+    if (_busy) return;
+    _busy = true;
+    final item = lessons[index];
+    try {
+      unawaited(playSound(SoundEffect.click));
+      final opened = ref.read(gameProvider).openedCards.contains(item.title);
+      if (opened) {
+        await _showDetail(index);
+        return;
+      }
 
-    /// 🔥 PRELOAD AUDIO (WAJIB)
+      setState(() {
+        animatingCard = item.title;
+        showXp = true;
+      });
+      ref.read(gameProvider.notifier).openCard(item.title);
+      unawaited(playSound(SoundEffect.correct));
+
+      await Future.delayed(const Duration(milliseconds: 700));
+      if (!mounted) return;
+      setState(() {
+        showXp = false;
+        animatingCard = null;
+      });
+      await _showDetail(index);
+    } finally {
+      _busy = false;
+    }
   }
 
-  @override
-  void dispose() {
-    super.dispose();
+  Future<void> _open(Widget screen) async {
+    unawaited(playSound(SoundEffect.click));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
   }
-
-  /// 🔊 AUDIO ANTI LAG
 
   @override
   Widget build(BuildContext context) {
     final game = ref.watch(gameProvider);
+    final done = lessons.where((l) => game.openedCards.contains(l.title)).length;
+    final allDone = done == lessons.length;
 
-    final progress = (game.openedCards.length / lessons.length)
-        .clamp(0.0, 1.0);
-
-    return Scaffold(
-      backgroundColor: const Color(0xFFF4F7FB),
-      appBar: AppBar(
-        title: const Text("Kenali Bencana"),
-        centerTitle: true,
-      ),
-      body: Stack(
+    return PosScaffold(
+      title: 'Pos 1 · Kenali Bencana',
+      subtitle: 'Ketuk setiap kartu untuk membaca materi',
+      color: PosColors.pos1,
+      hearts: game.hearts,
+      xp: game.xp,
+      progress: done / lessons.length,
+      progressLabel: '$done dari ${lessons.length} materi sudah dibaca',
+      overlays: [if (showXp) const XpPopup(xp: 5)],
+      body: ListView(
+        padding: const EdgeInsets.only(top: 12, bottom: 8),
         children: [
-          Column(
-            children: [
-
-              /// HEADER
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment.spaceBetween,
-                      children: [GameStatusBar(hearts: game.hearts, xp: game.xp)],
-                    ),
-                    const SizedBox(height: 10),
-
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 10,
-                        backgroundColor: Colors.grey.shade300,
-                        color: Colors.green,
-                      ),
-                    ),
-
-                    const SizedBox(height: 5),
-                    Text("${game.openedCards.length} dari ${lessons.length} materi sudah dibaca"),
-                  ],
-                ),
-              ),
-
-              /// LIST LESSON
-              Expanded(
-                child: ListView.builder(
-                  itemCount: lessons.length,
-                  itemBuilder: (context, index) {
-                    final item = lessons[index];
-                    final title = item["title"].toString();
-                    final opened =
-                        game.openedCards.contains(title);
-
-                    return KeyedSubtree(
-                      key: ValueKey(title), // 🔥 anti rebuild berat
-                      child: LessonCard(
-                        title: title,
-                        icon: item["icon"] as IconData,
-                        opened: opened,
-                        isAnimating: animatingCard == title,
-                        onTap: () async {
-                          if (animatingCard != null) return;
-
-                          await playSound(SoundEffect.click);
-
-                          if (opened) {
-                            _showDetail(context, item, index);
-                            return;
-                          }
-
-                          setState(() {
-                            animatingCard = title;
-                            showXp = true;
-                            xpValue = 5;
-                          });
-
-                          ref
-                              .read(gameProvider.notifier)
-                              .openCard(title);
-
-                          await playSound(SoundEffect.correct);
-
-                          /// 🔥 SINGLE FLOW (NO BUG)
-                          Future.delayed(
-                              const Duration(milliseconds: 700), () {
-                            if (!mounted) return;
-
-                            setState(() {
-                              showXp = false;
-                              animatingCard = null;
-                            });
-
-                            _showDetail(context, item, index);
-                          });
-                        },
-                      ),
-                    );
-                  },
-                ),
-              ),
-
-              /// PPT + VIDEO BUTTON
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: [
-                    _menuButton(
-                      color1: Colors.deepPurple,
-                      color2: Colors.deepPurpleAccent,
-                      icon: Icons.slideshow,
-                      label: "PPT",
-                      onTap: () async {
-                        await playSound(SoundEffect.click);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const PPTScreen(),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 12),
-                    _menuButton(
-                      color1: Colors.red,
-                      color2: Colors.redAccent,
-                      icon: Icons.play_circle_fill,
-                      label: "Video",
-                      onTap: () async {
-                        await playSound(SoundEffect.click);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const VideoScreen(),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-
-              /// NEXT BUTTON
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: ElevatedButton(
-                  onPressed: game.openedCards.length == lessons.length
-                      ? () async {
-                          await playSound(SoundEffect.click);
-                          ref
-                              .read(gameProvider.notifier)
-                              .unlockNextLevel();
-
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const DragDropScreen(),
-                            ),
-                          );
-                        }
-                      : null,
-                  style: ElevatedButton.styleFrom(
-                    minimumSize:
-                        const Size(double.infinity, 50),
-                    backgroundColor: Colors.green,
-                  ),
-                  child: const Text("Lanjut: Pilah Ancaman"),
-                ),
-              ),
-            ],
+          for (int i = 0; i < lessons.length; i++)
+            LessonCard(
+              key: ValueKey(lessons[i].title),
+              title: lessons[i].title,
+              icon: lessons[i].icon,
+              color: lessons[i].color,
+              opened: game.openedCards.contains(lessons[i].title),
+              isAnimating: animatingCard == lessons[i].title,
+              onTap: () => _onCardTap(i),
+            ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, 6),
+            child: Text(
+              'Belajar lebih seru',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF37474F)),
+            ),
           ),
-
-          /// XP POPUP (RINGAN)
-          if (showXp) XpPopup(xp: xpValue),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                _MediaTile(
+                  label: 'Materi PPT',
+                  icon: Icons.slideshow_rounded,
+                  colors: const [Color(0xFF7E57C2), Color(0xFF5E35B1)],
+                  onTap: () => _open(const PPTScreen()),
+                ),
+                const SizedBox(width: 12),
+                _MediaTile(
+                  label: 'Video',
+                  icon: Icons.play_circle_fill_rounded,
+                  colors: const [Color(0xFFEF5350), Color(0xFFD32F2F)],
+                  onTap: () => _open(const VideoScreen()),
+                ),
+              ],
+            ),
+          ),
         ],
+      ),
+      bottom: KidButton(
+        label: allDone ? 'Lanjut ke Pos 2: Pilah Ancaman' : 'Baca semua materi dulu',
+        icon: allDone ? Icons.arrow_forward_rounded : Icons.lock_rounded,
+        color: const Color(0xFF43A047),
+        onPressed: allDone
+            ? () {
+                unawaited(playSound(SoundEffect.click));
+                ref.read(gameProvider.notifier).completeLevel(1);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const DragDropScreen()));
+              }
+            : null,
       ),
     );
   }
 
-  /// DETAIL
-  void _showDetail(BuildContext context, Map item, int index) {
-    showModalBottomSheet(
+  Future<void> _showDetail(int index) {
+    final item = lessons[index];
+    return showModalBottomSheet(
       context: context,
-      barrierColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-      ),
-      builder: (_) {
-        return SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(color: item.color, borderRadius: BorderRadius.circular(14)),
+                      child: Icon(item.icon, color: Colors.white),
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        item["title"],
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      child: Text(item.title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
                     ),
                     AudioNarrationButton(
                       assetPath: 'assets/sounds/narasi/lesson_${index + 1}.m4a',
@@ -284,10 +193,22 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  item["content"],
-                  style: const TextStyle(fontSize: 16),
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: PosColors.light(item.color),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Text(item.content, style: const TextStyle(fontSize: 17.5, height: 1.5)),
+                ),
+                const SizedBox(height: 16),
+                KidButton(
+                  label: 'Saya sudah paham',
+                  icon: Icons.thumb_up_alt_rounded,
+                  color: item.color,
+                  onPressed: () => Navigator.pop(sheetContext),
                 ),
               ],
             ),
@@ -296,51 +217,41 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
       },
     );
   }
+}
 
-  Widget _menuButton({
-    required Color color1,
-    required Color color2,
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
+class _MediaTile extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final List<Color> colors;
+  final VoidCallback onTap;
+
+  const _MediaTile({required this.label, required this.icon, required this.colors, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
     return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 70,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [color1, color2],
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: Ink(
+            height: 86,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: colors),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [BoxShadow(color: colors.first.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 4))],
             ),
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: [
-              BoxShadow(
-                color: color1.withOpacity(0.4),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: Colors.white, size: 34),
+                const SizedBox(height: 4),
+                Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14.5)),
+              ],
+            ),
           ),
-          child: Row(
-            mainAxisAlignment:
-                MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: Colors.white),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-        )
-            .animate()
-            .scale(duration: 150.ms)
-            .fadeIn(),
+        ),
       ),
     );
   }

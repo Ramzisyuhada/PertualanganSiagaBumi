@@ -18,21 +18,58 @@ import '../lesson/lesson_screen.dart';
 import '../lesson/drag_drop_screen.dart';
 import '../lesson/matching_screen.dart';
 import '../quiz/quiz_screen.dart';
+import '../result/certificate_screen.dart';
 
 /// =======================
 /// MODEL
 /// =======================
 class LevelModel {
   final String title;
-  final Widget screen;
+  final WidgetBuilder builder;
   final IconData icon;
+  final Color color;
 
-  LevelModel({
+  const LevelModel({
     required this.title,
-    required this.screen,
+    required this.builder,
     required this.icon,
+    required this.color,
   });
 }
+
+/// Daftar pos dibuat sekali saja (tidak dibuat ulang setiap build).
+final List<LevelModel> _levels = [
+  LevelModel(
+    title: 'Kenali Bencana',
+    builder: (_) => const LessonScreen(),
+    icon: Icons.menu_book_rounded,
+    color: const Color(0xFFFF8A65),
+  ),
+  LevelModel(
+    title: 'Pilah Ancaman',
+    builder: (_) => const DragDropScreen(),
+    icon: Icons.pan_tool_alt_rounded,
+    color: const Color(0xFF26A69A),
+  ),
+  LevelModel(
+    title: 'Cocokkan Dampak',
+    builder: (_) => const MatchingScreen(),
+    icon: Icons.extension_rounded,
+    color: const Color(0xFF9575CD),
+  ),
+  LevelModel(
+    title: 'Ambil Keputusan',
+    builder: (_) => const DecisionScreen(),
+    icon: Icons.alt_route_rounded,
+    color: const Color(0xFFEC407A),
+  ),
+  LevelModel(
+    title: 'Uji Kesiapsiagaan',
+    builder: (_) => const QuizScreen(),
+    icon: Icons.emoji_events_rounded,
+    color: const Color(0xFFFFA000),
+  ),
+];
 
 /// =======================
 /// MAP SCREEN
@@ -46,232 +83,188 @@ class MapScreen extends ConsumerStatefulWidget {
 
 class _MapScreenState extends ConsumerState<MapScreen>
     with SingleTickerProviderStateMixin {
+  // Hanya awan yang bergerak terus, jadi controller ini hanya
+  // menggerakkan lapisan langit (dibungkus RepaintBoundary).
+  late final AnimationController _cloudController;
+  bool _isNavigating = false;
 
-  // Satu controller "tak terbatas" buat semua animasi looping di peta
-  // (jalur, awan, avatar mengambang) -> lebih ringan daripada beberapa
-  // setState/timer terpisah.
-  late AnimationController controller;
-  bool isNavigating = false;
+  // Tata letak peta. Satu sumber koordinat untuk jalur, pos, dan avatar.
+  static const double _topPadding = 40;
+  static const double _spacing = 158;
+  static const double _bottomPadding = 190;
+  static const List<double> _xFractions = [0.28, 0.72, 0.28, 0.72, 0.5];
 
   @override
   void initState() {
     super.initState();
-
-    controller = AnimationController(
+    _cloudController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 6),
+      duration: const Duration(seconds: 30),
     )..repeat();
   }
 
   @override
   void dispose() {
-    controller.dispose();
+    _cloudController.dispose();
     super.dispose();
   }
 
-  /// 🔊 AUDIO SMOOTH
-  Future<void> playClick() async {
-    await ref.read(audioControllerProvider).playEffect(SoundEffect.click);
+  Future<void> _playClick() {
+    return ref.read(audioControllerProvider).playEffect(SoundEffect.click);
   }
 
-  void goToScreen(Widget screen) {
-    Navigator.push(
-      context,
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 400),
-        pageBuilder: (_, __, ___) => screen,
-        transitionsBuilder: (_, animation, __, child) {
-          return FadeTransition(
-            opacity: animation,
-            child: ScaleTransition(
-              scale: Tween(begin: 0.9, end: 1.0)
-                  .animate(CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeOut,
-              )),
-              child: child,
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  /// 📍 POSITION
-  Offset getPosition(int index, double width) {
-    double spacing = 170;
-
-    final x = (index % 2 == 0) ? 86.0 : width - 86;
-    final y = index * spacing + 110;
-
+  /// Titik pusat gelembung pos ke-[index].
+  Offset _nodeCenter(int index, double width) {
+    final fraction = _xFractions[index % _xFractions.length];
+    final double x = (width * fraction).clamp(70.0, math.max(70.0, width - 70.0)).toDouble();
+    final y = _topPadding + index * _spacing + LevelBubble.size / 2;
     return Offset(x, y);
+  }
+
+  Future<void> _openLevel(LevelModel level) async {
+    if (_isNavigating) return;
+    _isNavigating = true;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    try {
+      await _playClick();
+      await ref.read(audioControllerProvider).stopNarration();
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 400),
+          pageBuilder: (context, _, _) => level.builder(context),
+          transitionsBuilder: (_, animation, _, child) {
+            return FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween(begin: 0.9, end: 1.0).animate(
+                  CurvedAnimation(parent: animation, curve: Curves.easeOut),
+                ),
+                child: child,
+              ),
+            );
+          },
+        ),
+      );
+    } finally {
+      _isNavigating = false;
+    }
+  }
+
+  void _showLockedHint() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('Pos ini masih terkunci. Selesaikan pos sebelumnya dulu, ya!'),
+        ),
+      );
   }
 
   @override
   Widget build(BuildContext context) {
     final game = ref.watch(gameProvider);
-
-    final levels = [
-      LevelModel(
-        title: "Kenali Bencana",
-        screen: const LessonScreen(),
-        icon: Icons.menu_book_rounded,
-      ),
-      LevelModel(
-        title: "Pilah Ancaman",
-        screen: const DragDropScreen(),
-        icon: Icons.move_down_rounded,
-      ),
-      LevelModel(
-        title: "Cocokkan Dampak",
-        screen: const MatchingScreen(),
-        icon: Icons.extension_rounded,
-      ),
-      LevelModel(
-        title: "Ambil Keputusan",
-        screen: const DecisionScreen(),
-        icon: Icons.alt_route_rounded,
-      ),
-      LevelModel(
-        title: "Uji Kesiapsiagaan",
-        screen: QuizScreen(),
-        icon: Icons.emoji_events_rounded,
-      ),
-    ];
-
-    final avatarPos = getPosition(
-      (game.level - 1).clamp(0, levels.length - 1),
-      MediaQuery.of(context).size.width,
-    );
+    final currentIndex = (game.level - 1).clamp(0, _levels.length - 1);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFB3E5FC),
+      backgroundColor: const Color(0xFF81D4FA),
       body: SafeArea(
         child: Column(
           children: [
-            /// HEADER
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  GameStatusBar(hearts: game.hearts, xp: game.xp),
-                  _levelChip(game.level),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AudioNarrationButton(
-                        assetPath: 'assets/sounds/narasi/map_welcome.m4a',
-                        tooltip: 'Dengarkan petunjuk peta',
-                        autoPlay: true,
-                      ),
-                      _roundIconButton(
-                        icon: Icons.info_outline_rounded,
-                        onTap: () async {
-                          await ref.read(audioControllerProvider).stopNarration();
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const AboutScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+            _Header(
+              hearts: game.hearts,
+              xp: game.xp,
+              level: game.level,
+              showCertificate: game.level >= _levels.length,
+              onCertificate: () async {
+                await ref.read(audioControllerProvider).stopNarration();
+                if (!context.mounted) return;
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CertificateScreen()),
+                );
+              },
+              onInfo: () async {
+                await ref.read(audioControllerProvider).stopNarration();
+                if (!context.mounted) return;
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AboutScreen()),
+                );
+              },
             ),
-
-            /// MAP
             Expanded(
               child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
-                ),
-                child: AnimatedBuilder(
-                  animation: controller,
-                  builder: (context, child) {
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth;
+                    final points = [
+                      for (int i = 0; i < _levels.length; i++) _nodeCenter(i, width),
+                    ];
+                    final contentHeight = math.max(
+                      constraints.maxHeight,
+                      points.last.dy + LevelBubble.size / 2 + _bottomPadding,
+                    );
+                    final current = points[currentIndex];
+                    final avatarOnRight = current.dx < width / 2;
+
                     return Stack(
                       children: [
-                        MapBackground(animationValue: controller.value),
-
+                        // Langit + awan bergerak (satu-satunya bagian yang dianimasikan terus).
                         Positioned.fill(
-                          child: CustomPaint(
-                            painter: MapPathPainter(
-                              total: levels.length,
-                              animationValue: controller.value,
+                          child: RepaintBoundary(
+                            child: _Sky(animation: _cloudController),
+                          ),
+                        ),
+                        SingleChildScrollView(
+                          child: SizedBox(
+                            width: width,
+                            height: contentHeight,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                // Bukit dan rumput di bagian bawah peta.
+                                const Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  bottom: 0,
+                                  height: 220,
+                                  child: RepaintBoundary(
+                                    child: CustomPaint(painter: _HillsPainter()),
+                                  ),
+                                ),
+                                Positioned.fill(
+                                  child: CustomPaint(
+                                    painter: MapPathPainter(
+                                      points: points,
+                                      completedSegments: currentIndex,
+                                    ),
+                                  ),
+                                ),
+                                for (int i = 0; i < _levels.length; i++)
+                                  Positioned(
+                                    left: points[i].dx - 62,
+                                    top: points[i].dy - LevelBubble.size / 2,
+                                    width: 124,
+                                    child: _buildBubble(i, game.level),
+                                  ),
+                                // Maskot berdiri di samping pos yang sedang aktif.
+                                AnimatedPositioned(
+                                  duration: const Duration(milliseconds: 600),
+                                  curve: Curves.easeInOut,
+                                  left: avatarOnRight
+                                      ? current.dx + LevelBubble.size / 2 + 6
+                                      : current.dx - LevelBubble.size / 2 - 6 - _Avatar.width,
+                                  top: current.dy - 62,
+                                  child: _Avatar(pointRight: !avatarOnRight),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-
-                        /// LEVEL LIST
-                        ListView.builder(
-                          padding: const EdgeInsets.only(bottom: 140, top: 4),
-                          itemCount: levels.length,
-                          itemBuilder: (context, index) {
-                            final isLeft = index % 2 == 0;
-                            final unlocked = index < game.level;
-                            final isCurrent = index == game.level - 1;
-
-                            Widget bubble = LevelBubble(
-                              title: levels[index].title,
-                              icon: levels[index].icon,
-                              stepNumber: index + 1,
-                              unlocked: unlocked,
-                              isCurrent: isCurrent,
-                              onTap: () async {
-                                if (!unlocked || isNavigating) return;
-
-                                isNavigating = true;
-
-                                await playClick();
-                                await ref.read(audioControllerProvider).stopNarration();
-
-                                await Future.delayed(
-                                    const Duration(milliseconds: 120));
-
-                                goToScreen(levels[index].screen);
-
-                                isNavigating = false;
-                              },
-                            );
-
-                            // Lencana lucu yang "berdenyut" hanya untuk
-                            // level yang sedang aktif, biar anak langsung
-                            // tahu ke mana harus tap.
-                            if (isCurrent) {
-                              bubble = bubble
-                                  .animate(onPlay: (c) => c.repeat(reverse: true))
-                                  .scale(
-                                    begin: const Offset(1, 1),
-                                    end: const Offset(1.06, 1.06),
-                                    duration: 700.ms,
-                                    curve: Curves.easeInOut,
-                                  );
-                            }
-
-                            return Padding(
-                              padding: EdgeInsets.only(
-                                top: index == 0 ? 28 : 50,
-                                left: isLeft ? 18 : 0,
-                                right: isLeft ? 0 : 18,
-                              ),
-                              child: Align(
-                                alignment: isLeft
-                                    ? Alignment.centerLeft
-                                    : Alignment.centerRight,
-                                child: bubble,
-                              ),
-                            );
-                          },
-                        ),
-
-                        /// AVATAR
-                        _Avatar(position: avatarPos),
                       ],
                     );
                   },
@@ -284,331 +277,438 @@ class _MapScreenState extends ConsumerState<MapScreen>
     );
   }
 
-  Widget _levelChip(int level) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF4CAF50), width: 2),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1A000000),
-            blurRadius: 6,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+  Widget _buildBubble(int index, int level) {
+    final model = _levels[index];
+    final unlocked = index < level;
+    final isCurrent = index == (level - 1).clamp(0, _levels.length - 1);
+    final isCompleted = index < level - 1;
+
+    Widget bubble = LevelBubble(
+      title: model.title,
+      icon: model.icon,
+      color: model.color,
+      stepNumber: index + 1,
+      unlocked: unlocked,
+      isCurrent: isCurrent,
+      isCompleted: isCompleted,
+      onTap: () => _openLevel(model),
+      onLockedTap: _showLockedHint,
+    );
+
+    // Pos aktif "berdenyut" pelan supaya anak tahu harus mengetuk di mana.
+    if (isCurrent) {
+      bubble = bubble
+          .animate(onPlay: (c) => c.repeat(reverse: true))
+          .scaleXY(begin: 1, end: 1.06, duration: 800.ms, curve: Curves.easeInOut);
+    }
+    return bubble;
+  }
+}
+
+/// =======================
+/// HEADER
+/// =======================
+class _Header extends StatelessWidget {
+  final int hearts;
+  final int xp;
+  final int level;
+  final bool showCertificate;
+  final VoidCallback onCertificate;
+  final VoidCallback onInfo;
+
+  const _Header({
+    required this.hearts,
+    required this.xp,
+    required this.level,
+    required this.showCertificate,
+    required this.onCertificate,
+    required this.onInfo,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('⛰️', style: TextStyle(fontSize: 16)),
-          const SizedBox(width: 6),
-          Text(
-            'Tahap $level',
-            style: const TextStyle(
-              color: Color(0xFF2E7D32),
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-            ),
+          Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Halo, Petualang Cilik!',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF0D47A1),
+                      ),
+                    ),
+                    Text(
+                      'Ketuk pos yang berwarna untuk bermain',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF1565C0)),
+                    ),
+                  ],
+                ),
+              ),
+              const _RoundButton(
+                child: AudioNarrationButton(
+                  assetPath: 'assets/sounds/narasi/map_welcome.m4a',
+                  tooltip: 'Dengarkan petunjuk peta',
+                  autoPlay: true,
+                ),
+              ),
+              const SizedBox(width: 6),
+              _RoundButton(
+                child: IconButton(
+                  tooltip: 'Tentang aplikasi',
+                  icon: const Icon(Icons.info_outline_rounded, color: Color(0xFF1565C0)),
+                  onPressed: onInfo,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: GameStatusBar(hearts: hearts, xp: xp),
+                ),
+              ),
+              _Chip(
+                icon: Icons.flag_rounded,
+                label: 'Tahap $level',
+                color: const Color(0xFF2E7D32),
+              ),
+              if (showCertificate)
+                GestureDetector(
+                  onTap: onCertificate,
+                  child: const _Chip(
+                    icon: Icons.workspace_premium_rounded,
+                    label: 'Sertifikat',
+                    color: Colors.white,
+                    background: Color(0xFFFFA000),
+                  ),
+                ),
+            ],
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _roundIconButton({
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(left: 6),
+class _RoundButton extends StatelessWidget {
+  final Widget child;
+
+  const _RoundButton({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
       decoration: const BoxDecoration(
         color: Colors.white,
         shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x1A000000),
-            blurRadius: 6,
-            offset: Offset(0, 3),
+        boxShadow: [BoxShadow(color: Color(0x22000000), blurRadius: 6, offset: Offset(0, 3))],
+      ),
+      child: child,
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color background;
+
+  const _Chip({
+    required this.icon,
+    required this.label,
+    required this.color,
+    this.background = Colors.white,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12),
           ),
         ],
-      ),
-      child: IconButton(
-        icon: Icon(icon, color: const Color(0xFF1565C0)),
-        onPressed: onTap,
       ),
     );
   }
 }
 
 /// =======================
-/// AVATAR
+/// AVATAR (maskot aplikasi)
 /// =======================
 class _Avatar extends StatelessWidget {
-  final Offset position;
+  static const double width = 64;
+  final bool pointRight;
 
-  const _Avatar({required this.position});
+  const _Avatar({required this.pointRight});
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedPositioned(
-      duration: const Duration(milliseconds: 600),
-      curve: Curves.easeInOut,
-      left: position.dx - 28,
-      top: position.dy - 28,
+    // Animasi mengambang ada DI DALAM AnimatedPositioned, sehingga
+    // Positioned tetap menjadi anak langsung Stack.
+    return SizedBox(
+      width: width,
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 56,
-            height: 56,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.orange.shade400,
-              border: Border.all(color: Colors.white, width: 3),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x33000000),
-                  blurRadius: 8,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.hiking_rounded,
               color: Colors.white,
-              size: 30,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Text(
+              'Ayo!',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFFFF7043)),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Container(
+            width: 58,
+            height: 58,
+            padding: const EdgeInsets.all(2),
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white,
+              boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 4))],
+            ),
+            child: ClipOval(
+              child: Transform.scale(
+                scale: 1.5,
+                child: Image.asset('assets/game/Logo.png', cacheWidth: 200, fit: BoxFit.cover),
+              ),
             ),
           ),
         ],
       ),
     )
-        // Avatar "mengambang" pelan-pelan biar terasa hidup,
-        // bukan nempel kaku di peta.
         .animate(onPlay: (c) => c.repeat(reverse: true))
-        .moveY(begin: 0, end: -10, duration: 900.ms, curve: Curves.easeInOut);
+        .moveY(begin: 0, end: -8, duration: 900.ms, curve: Curves.easeInOut);
   }
 }
 
 /// =======================
-/// BACKGROUND
+/// LANGIT (matahari tersenyum + awan bergerak)
 /// =======================
-class MapBackground extends StatelessWidget {
-  final double animationValue; // 0..1, looping
+class _Sky extends StatelessWidget {
+  final Animation<double> animation;
 
-  const MapBackground({super.key, required this.animationValue});
+  const _Sky({required this.animation});
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final cloudOffset = animationValue * (width + 160) - 80;
-
         return Stack(
           children: [
-            Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFF81D4FA),
-                    Color(0xFFE1F5FE),
-                  ],
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF81D4FA), Color(0xFFE1F5FE), Color(0xFFDCEDC8)],
+                  ),
                 ),
               ),
             ),
-
-            // Matahari kecil biar suasana ceria
-            Positioned(
-              top: 24,
-              right: 28,
-              child: _Sun(),
-            ),
-
-            _cloud(top: 70, left: cloudOffset, scale: 1.0),
-            _cloud(top: 160, left: (cloudOffset + width * 0.55) % (width + 160) - 80, scale: 0.7),
-            _cloud(top: 40, left: (cloudOffset + width * 0.85) % (width + 160) - 80, scale: 0.55),
-
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: CustomPaint(
-                size: const Size(double.infinity, 200),
-                painter: MountainPainter(),
-              ),
+            const Positioned(top: 18, right: 18, child: _SmilingSun()),
+            AnimatedBuilder(
+              animation: animation,
+              builder: (context, _) {
+                final travel = width + 180;
+                double x(double offset) => (animation.value * travel + offset * travel) % travel - 120;
+                return Stack(
+                  children: [
+                    Positioned(top: 110, left: x(0.0), child: const _Cloud(scale: 1.0)),
+                    Positioned(top: 300, left: x(0.45), child: const _Cloud(scale: 0.8)),
+                    Positioned(top: 480, left: x(0.75), child: const _Cloud(scale: 0.65)),
+                  ],
+                );
+              },
             ),
           ],
         );
       },
     );
   }
-
-  Widget _cloud({required double top, required double left, double scale = 1.0}) {
-    return Positioned(
-      top: top,
-      left: left,
-      child: Transform.scale(
-        scale: scale,
-        child: _CloudShape(),
-      ),
-    );
-  }
 }
 
-class _Sun extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [Colors.yellow.shade200, Colors.orange.shade300],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.orange.withOpacity(0.4),
-            blurRadius: 20,
-            spreadRadius: 2,
-          ),
-        ],
-      ),
-    ).animate(onPlay: (c) => c.repeat(reverse: true)).scale(
-          begin: const Offset(1, 1),
-          end: const Offset(1.08, 1.08),
-          duration: 1800.ms,
-        );
-  }
-}
+class _SmilingSun extends StatelessWidget {
+  const _SmilingSun();
 
-/// Bentuk awan dari beberapa lingkaran bertumpuk, lebih "lucu"
-/// dibanding kotak putih dengan sudut membulat.
-class _CloudShape extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 90,
-      height: 46,
-      child: Stack(
-        children: [
-          Positioned(
-            left: 0,
-            top: 12,
-            child: _puff(40),
-          ),
-          Positioned(
-            left: 22,
-            top: 0,
-            child: _puff(46),
-          ),
-          Positioned(
-            left: 50,
-            top: 10,
-            child: _puff(36),
-          ),
-        ],
-      ),
+      width: 64,
+      height: 64,
+      child: CustomPaint(painter: _SunPainter()),
     );
   }
+}
 
-  Widget _puff(double size) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.95),
-        shape: BoxShape.circle,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x14000000),
-            blurRadius: 4,
-            offset: Offset(0, 2),
-          ),
-        ],
+class _SunPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final rayPaint = Paint()
+      ..color = const Color(0xFFFFCA28)
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    for (int i = 0; i < 8; i++) {
+      final a = i * math.pi / 4;
+      canvas.drawLine(
+        c + Offset(math.cos(a), math.sin(a)) * 22,
+        c + Offset(math.cos(a), math.sin(a)) * 30,
+        rayPaint,
+      );
+    }
+    canvas.drawCircle(c, 19, Paint()..color = const Color(0xFFFFD54F));
+    final face = Paint()..color = const Color(0xFF6D4C41);
+    canvas.drawCircle(c + const Offset(-6, -4), 2.4, face);
+    canvas.drawCircle(c + const Offset(6, -4), 2.4, face);
+    canvas.drawArc(
+      Rect.fromCenter(center: c + const Offset(0, 2), width: 14, height: 10),
+      0.2,
+      math.pi - 0.4,
+      false,
+      Paint()
+        ..color = const Color(0xFF6D4C41)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..strokeCap = StrokeCap.round,
+    );
+    final cheek = Paint()..color = const Color(0x66FF8A65);
+    canvas.drawCircle(c + const Offset(-11, 3), 3, cheek);
+    canvas.drawCircle(c + const Offset(11, 3), 3, cheek);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _Cloud extends StatelessWidget {
+  final double scale;
+
+  const _Cloud({this.scale = 1.0});
+
+  @override
+  Widget build(BuildContext context) {
+    return Transform.scale(
+      scale: scale,
+      child: const SizedBox(
+        width: 110,
+        height: 52,
+        child: CustomPaint(painter: _CloudPainter()),
       ),
     );
   }
 }
 
-/// =======================
-/// MOUNTAIN
-/// =======================
-class MountainPainter extends CustomPainter {
+class _CloudPainter extends CustomPainter {
+  const _CloudPainter();
+
   @override
   void paint(Canvas canvas, Size size) {
-    // Lapisan gunung jauh (lebih terang) buat efek kedalaman
-    final farPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Colors.green.shade200, Colors.green.shade300],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-
-    final farPath = Path()
-      ..moveTo(0, size.height)
-      ..lineTo(size.width * 0.15, size.height * 0.55)
-      ..lineTo(size.width * 0.35, size.height * 0.85)
-      ..lineTo(size.width * 0.55, size.height * 0.45)
-      ..lineTo(size.width * 0.75, size.height * 0.8)
-      ..lineTo(size.width, size.height * 0.5)
-      ..lineTo(size.width, size.height)
-      ..close();
-    canvas.drawPath(farPath, farPaint);
-
-    // Lapisan gunung depan (lebih gelap, dengan "puncak salju" kecil)
-    final nearPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Colors.green.shade500, Colors.green.shade700],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-
-    final nearPath = Path()
-      ..moveTo(0, size.height)
-      ..lineTo(size.width * 0.2, size.height * 0.45)
-      ..lineTo(size.width * 0.4, size.height)
-      ..lineTo(size.width * 0.6, size.height * 0.55)
-      ..lineTo(size.width * 0.8, size.height)
-      ..lineTo(size.width, size.height * 0.65)
-      ..lineTo(size.width, size.height)
-      ..close();
-    canvas.drawPath(nearPath, nearPaint);
-
-    // Puncak kecil bersalju biar lebih playful
-    final snowPaint = Paint()..color = Colors.white.withOpacity(0.9);
-    _drawSnowCap(canvas, snowPaint, Offset(size.width * 0.2, size.height * 0.45), 14);
-    _drawSnowCap(canvas, snowPaint, Offset(size.width * 0.6, size.height * 0.55), 11);
-
-    // Rerumputan kecil di kaki gunung
-    final grassPaint = Paint()
-      ..color = Colors.green.shade800
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    final rnd = math.Random(7);
-    for (double x = 4; x < size.width; x += 18) {
-      final h = 6 + rnd.nextInt(6);
-      canvas.drawLine(
-        Offset(x, size.height - 2),
-        Offset(x - 3, size.height - 2 - h),
-        grassPaint,
-      );
-    }
+    final paint = Paint()..color = Colors.white.withValues(alpha: 0.95);
+    canvas.drawCircle(Offset(size.width * 0.25, size.height * 0.62), size.height * 0.36, paint);
+    canvas.drawCircle(Offset(size.width * 0.48, size.height * 0.42), size.height * 0.42, paint);
+    canvas.drawCircle(Offset(size.width * 0.72, size.height * 0.6), size.height * 0.34, paint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(size.width * 0.12, size.height * 0.55, size.width * 0.76, size.height * 0.4),
+        Radius.circular(size.height * 0.2),
+      ),
+      paint,
+    );
   }
 
-  void _drawSnowCap(Canvas canvas, Paint paint, Offset peak, double w) {
-    final path = Path()
-      ..moveTo(peak.dx, peak.dy)
-      ..lineTo(peak.dx - w, peak.dy + w * 0.9)
-      ..lineTo(peak.dx - w * 0.3, peak.dy + w * 0.5)
-      ..lineTo(peak.dx, peak.dy + w * 0.95)
-      ..lineTo(peak.dx + w * 0.3, peak.dy + w * 0.5)
-      ..lineTo(peak.dx + w, peak.dy + w * 0.9)
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// =======================
+/// BUKIT, POHON, DAN BUNGA
+/// =======================
+class _HillsPainter extends CustomPainter {
+  const _HillsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+
+    final far = Path()
+      ..moveTo(0, h * 0.45)
+      ..quadraticBezierTo(w * 0.25, h * 0.15, w * 0.5, h * 0.42)
+      ..quadraticBezierTo(w * 0.75, h * 0.1, w, h * 0.38)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
       ..close();
-    canvas.drawPath(path, paint);
+    canvas.drawPath(far, Paint()..color = const Color(0xFFAED581));
+
+    final near = Path()
+      ..moveTo(0, h * 0.7)
+      ..quadraticBezierTo(w * 0.3, h * 0.45, w * 0.6, h * 0.68)
+      ..quadraticBezierTo(w * 0.85, h * 0.52, w, h * 0.62)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(near, Paint()..color = const Color(0xFF7CB342));
+
+    // Pohon bulat.
+    for (final t in [0.12, 0.42, 0.88]) {
+      final base = Offset(w * t, h * 0.72);
+      canvas.drawRect(
+        Rect.fromCenter(center: base + const Offset(0, -10), width: 8, height: 22),
+        Paint()..color = const Color(0xFF8D6E63),
+      );
+      canvas.drawCircle(base + const Offset(0, -30), 20, Paint()..color = const Color(0xFF558B2F));
+      canvas.drawCircle(base + const Offset(-8, -36), 8, Paint()..color = const Color(0x3384C441));
+    }
+
+    // Bunga kecil warna-warni.
+    final colors = [const Color(0xFFFF8A80), const Color(0xFFFFF176), const Color(0xFFE1BEE7)];
+    final rnd = math.Random(3);
+    for (int i = 0; i < 14; i++) {
+      final p = Offset(rnd.nextDouble() * w, h * (0.82 + rnd.nextDouble() * 0.14));
+      final petal = Paint()..color = colors[i % colors.length];
+      for (int k = 0; k < 4; k++) {
+        final a = k * math.pi / 2;
+        canvas.drawCircle(p + Offset(math.cos(a), math.sin(a)) * 3.5, 3, petal);
+      }
+      canvas.drawCircle(p, 2.2, Paint()..color = const Color(0xFFFFB300));
+    }
   }
 
   @override

@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Video sumber (tidak dibundel ke APK)
+/_video_asli/
+
+# File kunci sementara Microsoft Office
+~$*

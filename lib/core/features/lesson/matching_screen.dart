@@ -1,16 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:petualangansiagabumi/core/features/lesson/decision_screen.dart';
-import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
-import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/presentation/widgets/audio_narration_button.dart';
-import 'package:petualangansiagabumi/core/presentation/widgets/game_status_bar.dart';
-
+import 'package:petualangansiagabumi/core/presentation/widgets/confetti_widget.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/kid_ui.dart';
+import 'package:petualangansiagabumi/core/presentation/widgets/xp_popup.dart';
 import 'package:petualangansiagabumi/core/utils/audio_controller.dart';
-import 'package:petualangansiagabumi/core/utils/providers.dart';
 import 'package:petualangansiagabumi/core/utils/game_provider.dart';
+import 'package:petualangansiagabumi/core/utils/providers.dart';
+import 'package:petualangansiagabumi/data/models/matching_model.dart';
 
 import '../result/game_over_screen.dart';
 
@@ -22,319 +23,255 @@ class MatchingScreen extends ConsumerStatefulWidget {
 }
 
 class _MatchingScreenState extends ConsumerState<MatchingScreen> {
-  late List data;
+  late final List<MatchingModel> data;
+  late final List<String> rightItems;
 
   String? selectedLeft;
-  Map<String, String> matched = {};
+  String? wrongRight;
+  final Map<String, String> matched = {};
 
   bool showXp = false;
-  int xpGained = 0;
   bool shake = false;
+  bool _busy = false;
 
-  /// 🔥 MULTI AUDIO (ANTI LAG)
   @override
   void initState() {
     super.initState();
-
     data = ref.read(matchingProvider).getData();
-
-    /// 🔥 preload semua audio
+    rightItems = data.map((e) => e.right).toList()..shuffle();
   }
 
-  @override
-  void dispose() {
-    super.dispose();
+  Future<void> _play(SoundEffect e) => ref.read(audioControllerProvider).playEffect(e);
+
+  void selectLeft(String value) {
+    if (_busy) return;
+    unawaited(ref.read(audioControllerProvider).stopNarration());
+    unawaited(_play(SoundEffect.click));
+    setState(() {
+      selectedLeft = value;
+      wrongRight = null;
+    });
   }
 
-  /// 🔊 AUDIO SUPER SMOOTH
-  Future<void> playClick() async {
-    await ref.read(audioControllerProvider).playEffect(SoundEffect.click);
-  }
+  Future<void> selectRight(String value) async {
+    final left = selectedLeft;
+    if (left == null || _busy) {
+      if (left == null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('Pilih dulu bencana di kolom kiri, ya!'),
+          ));
+      }
+      return;
+    }
+    _busy = true;
 
-  Future<void> playCorrect() async {
-    await ref.read(audioControllerProvider).playEffect(SoundEffect.correct);
-  }
-
-  Future<void> playWrong() async {
-    await ref.read(audioControllerProvider).playEffect(SoundEffect.wrong);
-  }
-
-  void selectLeft(String value) async {
-    await ref.read(audioControllerProvider).stopNarration();
-    await playClick();
-    setState(() => selectedLeft = value);
-  }
-
-  void selectRight(String value) async {
-    if (selectedLeft == null) return;
-
-    final correct =
-        data.firstWhere((e) => e.left == selectedLeft);
-
-    final isCorrect = correct.right == value;
+    final isCorrect = data.firstWhere((e) => e.left == left).right == value;
 
     if (isCorrect) {
-      await playCorrect();
-
+      unawaited(_play(SoundEffect.correct));
       ref.read(gameProvider.notifier).correctAnswer();
-
       setState(() {
-        matched[selectedLeft!] = value;
+        matched[left] = value;
         selectedLeft = null;
-
-        /// XP aman (tidak spam rebuild)
-        if (!showXp) {
-          showXp = true;
-          xpGained = 10;
-        }
+        showXp = true;
       });
+      Future.delayed(const Duration(milliseconds: 900), () {
+        if (mounted) setState(() => showXp = false);
+      });
+
+      if (matched.length == data.length) {
+        ref.read(gameProvider.notifier).completeLevel(3);
+        await Future.delayed(const Duration(milliseconds: 900));
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const DecisionScreen()),
+        );
+        return;
+      }
     } else {
-      await playWrong();
-
+      unawaited(_play(SoundEffect.wrong));
       ref.read(gameProvider.notifier).wrongAnswer();
-
-      setState(() => shake = true);
-
-      Future.delayed(const Duration(milliseconds: 250), () {
+      setState(() {
+        shake = true;
+        wrongRight = value;
+      });
+      Future.delayed(const Duration(milliseconds: 300), () {
         if (mounted) setState(() => shake = false);
       });
 
-      final game = ref.read(gameProvider);
-      if (game.hearts <= 0) {
+      if (ref.read(gameProvider).hearts <= 0) {
+        await ref.read(audioControllerProvider).stopNarration();
+        if (!mounted) return;
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => const GameOverScreen()),
         );
         return;
       }
-
       setState(() => selectedLeft = null);
     }
-
-    Future.delayed(const Duration(milliseconds: 800), () {
-      if (mounted) setState(() => showXp = false);
-    });
-
-    /// selesai semua
-    if (matched.length == data.length) {
-      ref.read(gameProvider.notifier).unlockNextLevel();
-
-      Future.delayed(const Duration(milliseconds: 600), () {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const DecisionScreen()),
-        );
-      });
-    }
+    _busy = false;
   }
 
   @override
   Widget build(BuildContext context) {
     final game = ref.watch(gameProvider);
-    final progress = matched.length / data.length;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF4F7FB),
-      appBar: AppBar(
-        title: const Text("Cocokkan Dampak"),
-        centerTitle: true,
+    return PosScaffold(
+      title: 'Pos 3 · Cocokkan Dampak',
+      subtitle: 'Ketuk bencana, lalu ketuk dampaknya',
+      color: PosColors.pos3,
+      hearts: game.hearts,
+      xp: game.xp,
+      progress: matched.length / data.length,
+      progressLabel: '${matched.length} dari ${data.length} pasangan cocok',
+      narration: const AudioNarrationButton(
+        assetPath: 'assets/sounds/narasi/matching_instruction.m4a',
+        tooltip: 'Dengarkan instruksi',
+        autoPlay: true,
       ),
-      body: Stack(
-        children: [
-
-          /// 🔥 SHAKE RINGAN (LOW COST)
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            transform: shake
-                ? Matrix4.translationValues(6, 0, 0)
-                : Matrix4.identity(),
-            child: Column(
-              children: [
-
-                /// HEADER
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment:
-                            MainAxisAlignment.spaceBetween,
-                        children: [GameStatusBar(hearts: game.hearts, xp: game.xp)],
+      overlays: [
+        if (showXp) const XpPopup(xp: 10),
+        if (showXp) const ConfettiWidgetCustom(),
+      ],
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        transform: shake ? Matrix4.translationValues(8, 0, 0) : Matrix4.identity(),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  children: [
+                    const _ColumnTitle(text: 'Bencana', icon: Icons.warning_amber_rounded),
+                    for (final e in data)
+                      MatchCard(
+                        key: ValueKey('L-${e.left}'),
+                        text: e.left,
+                        state: matched.containsKey(e.left)
+                            ? MatchState.done
+                            : selectedLeft == e.left
+                                ? MatchState.selected
+                                : MatchState.idle,
+                        isLeft: true,
+                        onTap: matched.containsKey(e.left) ? null : () => selectLeft(e.left),
                       ),
-                      const SizedBox(height: 10),
-
-                      /// 🔥 SMOOTH PROGRESS
-                      TweenAnimationBuilder(
-                        tween: Tween(begin: 0.0, end: progress),
-                        duration: const Duration(milliseconds: 300),
-                        builder: (context, value, _) {
-                          return ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: LinearProgressIndicator(
-                              value: value,
-                              minHeight: 10,
-                              backgroundColor: Colors.grey.shade300,
-                              valueColor:
-                                  const AlwaysStoppedAnimation(Colors.green),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 10),
-
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: const [
-                    Text(
-                      "Cocokkan bencana dengan dampaknya",
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    AudioNarrationButton(
-                      assetPath: 'assets/sounds/narasi/matching_instruction.m4a',
-                      tooltip: 'Dengarkan instruksi',
-                      autoPlay: true,
-                    ),
                   ],
                 ),
-
-                const SizedBox(height: 20),
-
-                Expanded(
-                  child: Row(
-                    children: [
-
-                      /// LEFT SIDE
-                      Expanded(
-                        child: ListView.builder(
-                          itemCount: data.length,
-                          itemBuilder: (context, index) {
-                            final e = data[index];
-
-                            final isSelected =
-                                selectedLeft == e.left;
-                            final isDone =
-                                matched.containsKey(e.left);
-
-                            return KeyedSubtree(
-                              key: ValueKey(e.left),
-                              child: MatchCard(
-                                text: e.left,
-                                color: isDone
-                                    ? Colors.green
-                                    : isSelected
-                                        ? Colors.orange
-                                        : Colors.white,
-                                textColor: isDone || isSelected
-                                    ? Colors.white
-                                    : Colors.black,
-                                border: isSelected,
-                                onTap: isDone
-                                    ? null
-                                    : () => selectLeft(e.left),
-                              ),
-                            );
-                          },
-                        ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  children: [
+                    const _ColumnTitle(text: 'Dampak', icon: Icons.house_siding_rounded),
+                    for (final r in rightItems)
+                      MatchCard(
+                        key: ValueKey('R-$r'),
+                        text: r,
+                        state: matched.containsValue(r)
+                            ? MatchState.done
+                            : wrongRight == r
+                                ? MatchState.wrong
+                                : MatchState.idle,
+                        isLeft: false,
+                        onTap: matched.containsValue(r) ? null : () => selectRight(r),
                       ),
-
-                      /// RIGHT SIDE
-                      Expanded(
-                        child: ListView.builder(
-                          itemCount: data.length,
-                          itemBuilder: (context, index) {
-                            final e = data[index];
-
-                            final isUsed =
-                                matched.containsValue(e.right);
-
-                            return KeyedSubtree(
-                              key: ValueKey(e.right),
-                              child: MatchCard(
-                                text: e.right,
-                                color: isUsed
-                                    ? Colors.green
-                                    : Colors.blue,
-                                textColor: Colors.white,
-                                onTap: isUsed
-                                    ? null
-                                    : () => selectRight(e.right),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+        ),
+      ),
+    );
+  }
+}
 
-          if (showXp) XpPopup(xp: xpGained),
-          if (showXp) const ConfettiWidgetCustom(),
+class _ColumnTitle extends StatelessWidget {
+  final String text;
+  final IconData icon;
+
+  const _ColumnTitle({required this.text, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 18, color: PosColors.dark(PosColors.pos3)),
+          const SizedBox(width: 4),
+          Text(text, style: TextStyle(fontWeight: FontWeight.w900, color: PosColors.dark(PosColors.pos3))),
         ],
       ),
     );
   }
-
 }
 
-/// 🔥 WIDGET TERPISAH (ANTI REBUILD BERAT)
+enum MatchState { idle, selected, done, wrong }
+
 class MatchCard extends StatelessWidget {
   final String text;
-  final Color color;
-  final Color textColor;
-  final bool border;
+  final MatchState state;
+  final bool isLeft;
   final VoidCallback? onTap;
 
   const MatchCard({
     super.key,
     required this.text,
-    required this.color,
-    required this.textColor,
-    this.border = false,
+    required this.state,
+    required this.isLeft,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(18),
-          border: border
-              ? Border.all(color: Colors.orange, width: 3)
-              : null,
-          boxShadow: [
-            if (color != Colors.white)
-              BoxShadow(
-                color: Colors.black.withOpacity(0.08),
-                blurRadius: 3,
-                offset: const Offset(2, 3),
-              )
-          ],
-        ),
-        child: Center(
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: textColor,
-            ),
+    final base = isLeft ? Colors.white : const Color(0xFF7E57C2);
+    final (Color bg, Color fg, Color border) = switch (state) {
+      MatchState.done => (const Color(0xFF66BB6A), Colors.white, const Color(0xFF43A047)),
+      MatchState.selected => (const Color(0xFFFFA726), Colors.white, const Color(0xFFEF6C00)),
+      MatchState.wrong => (const Color(0xFFEF5350), Colors.white, const Color(0xFFC62828)),
+      MatchState.idle => (base, isLeft ? const Color(0xFF37474F) : Colors.white,
+          isLeft ? const Color(0xFFD1C4E9) : const Color(0xFF5E35B1)),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          constraints: const BoxConstraints(minHeight: 66),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: border, width: state == MatchState.selected ? 3 : 2),
+            boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 3))],
+          ),
+          child: Row(
+            children: [
+              if (state == MatchState.done)
+                const Padding(
+                  padding: EdgeInsets.only(right: 4),
+                  child: Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                ),
+              Expanded(
+                child: Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: fg),
+                ),
+              ),
+            ],
           ),
         ),
       ),

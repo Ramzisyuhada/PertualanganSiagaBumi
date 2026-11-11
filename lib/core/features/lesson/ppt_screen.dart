@@ -49,6 +49,7 @@ class _PPTScreenState extends State<PPTScreen> {
       appBar: AppBar(
         title: const Text("Materi PPT"),
         backgroundColor: Colors.deepPurple,
+        foregroundColor: Colors.white,
         centerTitle: true,
         actions: const [
           AudioNarrationButton(
@@ -82,6 +83,9 @@ class _PPTScreenState extends State<PPTScreen> {
                       slideAssets[index],
                       fit: BoxFit.contain,
                       gaplessPlayback: true,
+                      // Slide asli 3000 px; cukup didekode 1600 px agar
+                      // hemat memori di HP dengan RAM kecil.
+                      cacheWidth: 1600,
                     ),
                   ),
                 ),

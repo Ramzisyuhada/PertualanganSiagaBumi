@@ -135,19 +135,37 @@ class AboutScreen extends StatelessWidget {
                   color: Colors.green,
                 ),
 
-                _featureCard(
-                  icon: Icons.person,
-                  title: "Developer",
-                  content:
-                      "Ramzi Syuhada\nFlutter Developer\nVR/AR Enthusiast",
+                _teamCard(
+                  icon: Icons.school_rounded,
+                  title: "Tim Peneliti",
                   color: Colors.purple,
+                  members: const [
+                    ("Fadloli", "Prodi Administrasi Negara, Universitas Terbuka"),
+                    ("Gunawan Wiradharma, S.Pd., S.I.Kom., M.Si., M.Hum.",
+                        "Prodi Ilmu Komunikasi FHISIP, Universitas Terbuka"),
+                    ("Mario Aditya Prasetyo, S.Pd., S.I.Kom.",
+                        "Pascasarjana Ilmu Komunikasi FISIP, Universitas Indonesia"),
+                  ],
+                ),
+
+                _teamCard(
+                  icon: Icons.code_rounded,
+                  title: "Tim Pengembang",
+                  color: Colors.teal,
+                  members: const [
+                    ("Zaenab Diah Febriani", null),
+                    ("Eriel Dantes", null),
+                    ("Galih Ashari R.", null),
+                    ("Ramzi Syuhada", null),
+                  ],
                 ),
 
                 const SizedBox(height: 10),
 
                 Center(
                   child: Text(
-                    "© 2025 Petualang Siaga Bumi",
+                    "© 2025–2026 Petualang Siaga Bumi\nLPPM Universitas Terbuka",
+                    textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.grey.shade600),
                   ),
                 )
@@ -157,6 +175,67 @@ class AboutScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Widget _teamCard({
+    required IconData icon,
+    required String title,
+    required Color color,
+    required List<(String, String?)> members,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: [color.withValues(alpha: 0.15), Colors.white]),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6)],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
+                child: Icon(icon, color: Colors.white),
+              ),
+              const SizedBox(width: 12),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final (i, m) in members.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: color.withValues(alpha: 0.2), shape: BoxShape.circle),
+                    child: Text('${i + 1}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: color)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(m.$1, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        if (m.$2 != null)
+                          Text(m.$2!, style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ).animate().fadeIn().slideY(begin: 0.2);
   }
 
   Widget _featureCard({
