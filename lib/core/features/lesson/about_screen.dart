@@ -140,7 +140,7 @@ class AboutScreen extends StatelessWidget {
                   title: "Tim Peneliti",
                   color: Colors.purple,
                   members: const [
-                    ("Fadloli", "Prodi Administrasi Negara, Universitas Terbuka"),
+                    ("Drs. Fadloli, M.Pd", " Prodi PGSD FKIP Universitas Terbuka"),
                     ("Gunawan Wiradharma, S.Pd., S.I.Kom., M.Si., M.Hum.",
                         "Prodi Ilmu Komunikasi FHISIP, Universitas Terbuka"),
                     ("Mario Aditya Prasetyo, S.Pd., S.I.Kom.",
